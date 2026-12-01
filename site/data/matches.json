@@ -651,13 +651,29 @@
                 "result": "2-0",
                 "status": "active",
                 "winner": "322065285899223041"
+            },
+            "S08-082": {
+                "bounty": true,
+                "loser": "162114243557195776",
+                "msg_id": "1577151425589547070",
+                "result": "2-1",
+                "status": "active",
+                "winner": "226175837869703169"
+            },
+            "S08-083": {
+                "bounty": false,
+                "loser": "226175837869703169",
+                "msg_id": "1577151516261879962",
+                "result": "2-0",
+                "status": "active",
+                "winner": "325886028294389760"
             }
         },
         "metadata": {
-            "next_match_id": 82
+            "next_match_id": 84
         }
     },
     "metadata": {
-        "last_updated": "2026-11-29T02:17:55Z"
+        "last_updated": "2026-12-01T02:37:04Z"
     }
 }
