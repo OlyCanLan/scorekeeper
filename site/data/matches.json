@@ -699,13 +699,21 @@
                 "result": "2-1",
                 "status": "active",
                 "winner": "125788378607255552"
+            },
+            "S08-088": {
+                "bounty": false,
+                "loser": "181628580055351296",
+                "msg_id": "1578980607877316789",
+                "result": "2-0",
+                "status": "active",
+                "winner": "203788335297069056"
             }
         },
         "metadata": {
-            "next_match_id": 88
+            "next_match_id": 89
         }
     },
     "metadata": {
-        "last_updated": "2026-12-06T02:55:14Z"
+        "last_updated": "2026-12-06T03:45:13Z"
     }
 }
