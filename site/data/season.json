@@ -279,73 +279,73 @@
             "pairings": [
                 {
                     "bye": false,
-                    "match_id": "",
+                    "match_id": "S08-081",
                     "player1": "322065285899223041",
                     "player2": "1090533210116608010",
-                    "reported": false,
-                    "result": "",
+                    "reported": true,
+                    "result": "2-0",
                     "table": 1,
-                    "winner": ""
+                    "winner": "322065285899223041"
                 },
                 {
                     "bye": false,
-                    "match_id": "",
+                    "match_id": "S08-086",
                     "player1": "181628580055351296",
                     "player2": "373445222832537600",
-                    "reported": false,
-                    "result": "",
+                    "reported": true,
+                    "result": "2-0",
                     "table": 2,
-                    "winner": ""
+                    "winner": "373445222832537600"
                 },
                 {
                     "bye": false,
-                    "match_id": "",
+                    "match_id": "S08-080",
                     "player1": "325886028294389760",
                     "player2": "668881577656320001",
-                    "reported": false,
-                    "result": "",
+                    "reported": true,
+                    "result": "2-0",
                     "table": 3,
-                    "winner": ""
+                    "winner": "325886028294389760"
                 },
                 {
                     "bye": false,
-                    "match_id": "",
+                    "match_id": "S08-091",
                     "player1": "291622788949737473",
                     "player2": "125788378607255552",
-                    "reported": false,
-                    "result": "",
+                    "reported": true,
+                    "result": "2-0",
                     "table": 4,
-                    "winner": ""
+                    "winner": "125788378607255552"
                 },
                 {
                     "bye": false,
-                    "match_id": "",
+                    "match_id": "S08-084",
                     "player1": "338200782119632897",
                     "player2": "693248438875455488",
-                    "reported": false,
-                    "result": "",
+                    "reported": true,
+                    "result": "2-1",
                     "table": 5,
-                    "winner": ""
+                    "winner": "338200782119632897"
                 },
                 {
                     "bye": false,
-                    "match_id": "",
+                    "match_id": "S08-085",
                     "player1": "345443276930678794",
                     "player2": "875582542445674546",
-                    "reported": false,
-                    "result": "",
+                    "reported": true,
+                    "result": "2-1",
                     "table": 6,
-                    "winner": ""
+                    "winner": "345443276930678794"
                 },
                 {
                     "bye": false,
-                    "match_id": "",
+                    "match_id": "S08-082",
                     "player1": "162114243557195776",
                     "player2": "226175837869703169",
-                    "reported": false,
-                    "result": "",
+                    "reported": true,
+                    "result": "2-1",
                     "table": 7,
-                    "winner": ""
+                    "winner": "226175837869703169"
                 },
                 {
                     "bye": true,
@@ -358,7 +358,7 @@
                     "winner": ""
                 }
             ],
-            "status": "active"
+            "status": "completed"
         },
         "pending": null
     },
@@ -379,7 +379,8 @@
                 "345443276930678794",
                 "203788335297069056",
                 "373445222832537600",
-                "325886028294389760"
+                "325886028294389760",
+                "322065285899223041"
             ],
             "pairings": [
                 "875582542445674546",
@@ -391,13 +392,13 @@
             "received_bye": false,
             "role": "battler",
             "standings": {
-                "game_losses": 2,
+                "game_losses": 4,
                 "game_losses_nonbounty": 12,
                 "game_wins": 6,
                 "game_wins_nonbounty": 3,
-                "losses": 0,
+                "losses": 1,
                 "losses_nonbounty": 6,
-                "points": 33,
+                "points": 38,
                 "wins": 3,
                 "wins_nonbounty": 0
             }
@@ -413,7 +414,9 @@
             "opponents": [
                 "213013057637580800",
                 "322065285899223041",
-                "226175837869703169"
+                "226175837869703169",
+                "291622788949737473",
+                "203788335297069056"
             ],
             "pairings": [
                 "213013057637580800",
@@ -426,14 +429,14 @@
             "role": "battler",
             "standings": {
                 "game_losses": 0,
-                "game_losses_nonbounty": 0,
-                "game_wins": 4,
-                "game_wins_nonbounty": 0,
+                "game_losses_nonbounty": 3,
+                "game_wins": 6,
+                "game_wins_nonbounty": 2,
                 "losses": 1,
-                "losses_nonbounty": 0,
-                "points": 17,
-                "wins": 2,
-                "wins_nonbounty": 0
+                "losses_nonbounty": 1,
+                "points": 27,
+                "wins": 3,
+                "wins_nonbounty": 1
             }
         },
         "162114243557195776": {
@@ -459,13 +462,13 @@
             "received_bye": true,
             "role": "battler",
             "standings": {
-                "game_losses": 4,
+                "game_losses": 6,
                 "game_losses_nonbounty": 9,
-                "game_wins": 1,
+                "game_wins": 2,
                 "game_wins_nonbounty": 10,
-                "losses": 2,
+                "losses": 3,
                 "losses_nonbounty": 3,
-                "points": 23,
+                "points": 25,
                 "wins": 1,
                 "wins_nonbounty": 4
             }
@@ -517,7 +520,8 @@
                 "203788335297069056",
                 "322065285899223041",
                 "693248438875455488",
-                "226175837869703169"
+                "226175837869703169",
+                "373445222832537600"
             ],
             "pairings": [
                 "325886028294389760",
@@ -529,15 +533,15 @@
             "received_bye": false,
             "role": "battler",
             "standings": {
-                "game_losses": 1,
-                "game_losses_nonbounty": 5,
+                "game_losses": 3,
+                "game_losses_nonbounty": 8,
                 "game_wins": 2,
-                "game_wins_nonbounty": 6,
-                "losses": 0,
-                "losses_nonbounty": 2,
-                "points": 29,
+                "game_wins_nonbounty": 8,
+                "losses": 1,
+                "losses_nonbounty": 3,
+                "points": 35,
                 "wins": 3,
-                "wins_nonbounty": 2
+                "wins_nonbounty": 3
             }
         },
         "203788335297069056": {
@@ -557,7 +561,8 @@
                 "1090533210116608010",
                 "181628580055351296",
                 "162114243557195776",
-                "345443276930678794"
+                "345443276930678794",
+                "125788378607255552"
             ],
             "pairings": [
                 "226175837869703169"
@@ -568,12 +573,12 @@
                 "game_losses": 0,
                 "game_losses_nonbounty": 15,
                 "game_wins": 0,
-                "game_wins_nonbounty": 19,
+                "game_wins_nonbounty": 23,
                 "losses": 0,
                 "losses_nonbounty": 6,
-                "points": 34,
+                "points": 39,
                 "wins": 0,
-                "wins_nonbounty": 7
+                "wins_nonbounty": 9
             }
         },
         "213013057637580800": {
@@ -604,8 +609,8 @@
                 "game_wins_nonbounty": 0,
                 "losses": 3,
                 "losses_nonbounty": 1,
-                "points": 15,
-                "wins": 0,
+                "points": 18,
+                "wins": 1,
                 "wins_nonbounty": 0
             }
         },
@@ -641,14 +646,14 @@
             "received_bye": false,
             "role": "battler",
             "standings": {
-                "game_losses": 4,
-                "game_losses_nonbounty": 33,
-                "game_wins": 3,
-                "game_wins_nonbounty": 29,
+                "game_losses": 5,
+                "game_losses_nonbounty": 39,
+                "game_wins": 5,
+                "game_wins_nonbounty": 31,
                 "losses": 2,
-                "losses_nonbounty": 14,
-                "points": 52,
-                "wins": 1,
+                "losses_nonbounty": 17,
+                "points": 55,
+                "wins": 2,
                 "wins_nonbounty": 9
             }
         },
@@ -689,7 +694,8 @@
             "opponents": [
                 "226175837869703169",
                 "338200782119632897",
-                "213013057637580800"
+                "213013057637580800",
+                "125788378607255552"
             ],
             "pairings": [
                 "237117537404452874",
@@ -701,13 +707,13 @@
             "received_bye": false,
             "role": "battler",
             "standings": {
-                "game_losses": 3,
+                "game_losses": 5,
                 "game_losses_nonbounty": 10,
                 "game_wins": 2,
                 "game_wins_nonbounty": 6,
-                "losses": 1,
+                "losses": 2,
                 "losses_nonbounty": 4,
-                "points": 19,
+                "points": 24,
                 "wins": 2,
                 "wins_nonbounty": 2
             }
@@ -751,7 +757,8 @@
                 "125788378607255552",
                 "325886028294389760",
                 "338200782119632897",
-                "181628580055351296"
+                "181628580055351296",
+                "1090533210116608010"
             ],
             "pairings": [
                 "345443276930678794",
@@ -765,12 +772,12 @@
             "standings": {
                 "game_losses": 1,
                 "game_losses_nonbounty": 8,
-                "game_wins": 4,
+                "game_wins": 6,
                 "game_wins_nonbounty": 16,
                 "losses": 0,
                 "losses_nonbounty": 1,
-                "points": 38,
-                "wins": 3,
+                "points": 44,
+                "wins": 4,
                 "wins_nonbounty": 8
             }
         },
@@ -791,7 +798,8 @@
                 "203788335297069056",
                 "322065285899223041",
                 "345443276930678794",
-                "1090533210116608010"
+                "1090533210116608010",
+                "668881577656320001"
             ],
             "pairings": [
                 "181628580055351296",
@@ -805,13 +813,13 @@
             "standings": {
                 "game_losses": 3,
                 "game_losses_nonbounty": 25,
-                "game_wins": 5,
-                "game_wins_nonbounty": 26,
+                "game_wins": 7,
+                "game_wins_nonbounty": 28,
                 "losses": 1,
                 "losses_nonbounty": 8,
-                "points": 46,
-                "wins": 2,
-                "wins_nonbounty": 11
+                "points": 53,
+                "wins": 3,
+                "wins_nonbounty": 12
             }
         },
         "338200782119632897": {
@@ -829,7 +837,8 @@
                 "1090533210116608010",
                 "203788335297069056",
                 "345443276930678794",
-                "322065285899223041"
+                "322065285899223041",
+                "693248438875455488"
             ],
             "pairings": [
                 "291622788949737473",
@@ -839,14 +848,14 @@
             "received_bye": true,
             "role": "battler",
             "standings": {
-                "game_losses": 2,
+                "game_losses": 3,
                 "game_losses_nonbounty": 9,
-                "game_wins": 3,
+                "game_wins": 5,
                 "game_wins_nonbounty": 20,
                 "losses": 1,
                 "losses_nonbounty": 2,
-                "points": 38,
-                "wins": 2,
+                "points": 44,
+                "wins": 3,
                 "wins_nonbounty": 9
             }
         },
@@ -864,7 +873,8 @@
                 "226175837869703169",
                 "1090533210116608010",
                 "325886028294389760",
-                "203788335297069056"
+                "203788335297069056",
+                "875582542445674546"
             ],
             "pairings": [
                 "322065285899223041",
@@ -875,14 +885,14 @@
             "received_bye": true,
             "role": "battler",
             "standings": {
-                "game_losses": 4,
+                "game_losses": 5,
                 "game_losses_nonbounty": 7,
-                "game_wins": 0,
+                "game_wins": 2,
                 "game_wins_nonbounty": 5,
                 "losses": 2,
                 "losses_nonbounty": 3,
-                "points": 27,
-                "wins": 1,
+                "points": 33,
+                "wins": 2,
                 "wins_nonbounty": 2
             }
         },
@@ -897,7 +907,8 @@
             "opponents": [
                 "162114243557195776",
                 "693248438875455488",
-                "1090533210116608010"
+                "1090533210116608010",
+                "181628580055351296"
             ],
             "pairings": [
                 "162114243557195776",
@@ -911,12 +922,12 @@
             "standings": {
                 "game_losses": 2,
                 "game_losses_nonbounty": 2,
-                "game_wins": 5,
+                "game_wins": 7,
                 "game_wins_nonbounty": 1,
                 "losses": 1,
                 "losses_nonbounty": 1,
-                "points": 17,
-                "wins": 2,
+                "points": 23,
+                "wins": 3,
                 "wins_nonbounty": 0
             }
         },
@@ -931,7 +942,8 @@
             "opponents": [
                 "95591239100928000",
                 "1090533210116608010",
-                "875582542445674546"
+                "875582542445674546",
+                "325886028294389760"
             ],
             "pairings": [
                 "95591239100928000",
@@ -943,13 +955,13 @@
             "received_bye": false,
             "role": "battler",
             "standings": {
-                "game_losses": 2,
+                "game_losses": 4,
                 "game_losses_nonbounty": 0,
                 "game_wins": 3,
                 "game_wins_nonbounty": 0,
-                "losses": 1,
+                "losses": 2,
                 "losses_nonbounty": 0,
-                "points": 17,
+                "points": 22,
                 "wins": 2,
                 "wins_nonbounty": 0
             }
@@ -966,7 +978,8 @@
                 "175332744732082178",
                 "226175837869703169",
                 "373445222832537600",
-                "181628580055351296"
+                "181628580055351296",
+                "338200782119632897"
             ],
             "pairings": [
                 "175332744732082178",
@@ -978,13 +991,13 @@
             "received_bye": false,
             "role": "battler",
             "standings": {
-                "game_losses": 2,
+                "game_losses": 4,
                 "game_losses_nonbounty": 2,
-                "game_wins": 2,
+                "game_wins": 3,
                 "game_wins_nonbounty": 1,
-                "losses": 2,
+                "losses": 3,
                 "losses_nonbounty": 1,
-                "points": 19,
+                "points": 24,
                 "wins": 1,
                 "wins_nonbounty": 0
             }
@@ -1000,7 +1013,8 @@
             "opponents": [
                 "1090533210116608010",
                 "95591239100928000",
-                "668881577656320001"
+                "668881577656320001",
+                "345443276930678794"
             ],
             "pairings": [
                 "1090533210116608010",
@@ -1012,13 +1026,13 @@
             "received_bye": false,
             "role": "battler",
             "standings": {
-                "game_losses": 4,
+                "game_losses": 6,
                 "game_losses_nonbounty": 0,
-                "game_wins": 0,
+                "game_wins": 1,
                 "game_wins_nonbounty": 0,
-                "losses": 2,
+                "losses": 3,
                 "losses_nonbounty": 0,
-                "points": 16,
+                "points": 21,
                 "wins": 1,
                 "wins_nonbounty": 0
             }
