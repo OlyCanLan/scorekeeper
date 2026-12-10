@@ -58,3 +58,20 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	renamed = true
 	return nil
 }
+
+// namedData is the new contents for one file inside a data directory.
+type namedData struct {
+	name string
+	data []byte
+}
+
+// commitFiles writes each file in dir in turn. Every file is written
+// atomically, but a crash between two files leaves them out of step.
+func commitFiles(dir string, files []namedData) error {
+	for _, f := range files {
+		if err := writeFileAtomic(filepath.Join(dir, f.name), f.data, 0644); err != nil {
+			return err
+		}
+	}
+	return nil
+}

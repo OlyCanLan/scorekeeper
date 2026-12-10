@@ -77,8 +77,25 @@ func loadSeason() error {
 	return nil
 }
 
-// functions for saving/writing json data back
-func saveMetadata() error {
+// dataDir is the folder holding the live JSON files shared with the Hugo site.
+const dataDir = "site/data"
+
+// dataFile is one of the JSON files in dataDir that the bot saves.
+type dataFile struct {
+	name   string                 // file name inside dataDir
+	encode func() ([]byte, error) // renders the current botData for this file
+}
+
+var (
+	metadataFile = dataFile{"metadata.json", encodeMetadata}
+	playersFile  = dataFile{"players.json", encodePlayers}
+	matchesFile  = dataFile{"matches.json", encodeMatches}
+	seasonFile   = dataFile{"season.json", encodeSeason}
+)
+
+// The encode functions render botData as indented JSON. They only read
+// botData (plus bump last_updated), so callers hold the lock as before.
+func encodeMetadata() ([]byte, error) {
 	data, err := json.MarshalIndent(
 		botData.Metadata,
 		"",
@@ -87,17 +104,11 @@ func saveMetadata() error {
 
 	if err != nil {
 		log.Printf("Error saving metadata.json: %v", err)
-		return err
 	}
-
-	return writeFileAtomic(
-		"site/data/metadata.json",
-		data,
-		0644,
-	)
+	return data, err
 }
 
-func savePlayers() error {
+func encodePlayers() ([]byte, error) {
 	//update last_updated metadata
 	metadata := botData.Players["metadata"].(map[string]interface{})
 	metadata["last_updated"] = time.Now().UTC().Format(time.RFC3339)
@@ -110,17 +121,11 @@ func savePlayers() error {
 
 	if err != nil {
 		log.Printf("Error saving players.json: %v", err)
-		return err
 	}
-
-	return writeFileAtomic(
-		"site/data/players.json",
-		data,
-		0644,
-	)
+	return data, err
 }
 
-func saveMatches() error {
+func encodeMatches() ([]byte, error) {
 	//update last_updated metadata
 	metadata := botData.Matches["metadata"].(map[string]interface{})
 	metadata["last_updated"] = time.Now().UTC().Format(time.RFC3339)
@@ -133,17 +138,11 @@ func saveMatches() error {
 
 	if err != nil {
 		log.Printf("Error saving matches.json: %v", err)
-		return err
 	}
-
-	return writeFileAtomic(
-		"site/data/matches.json",
-		data,
-		0644,
-	)
+	return data, err
 }
 
-func saveSeason() error {
+func encodeSeason() ([]byte, error) {
 	data, err := json.MarshalIndent(
 		botData.Season,
 		"",
@@ -152,14 +151,35 @@ func saveSeason() error {
 
 	if err != nil {
 		log.Printf("Error saving season.json: %v", err)
-		return err
 	}
+	return data, err
+}
 
-	return writeFileAtomic(
-		"site/data/season.json",
-		data,
-		0644,
-	)
+// functions for saving/writing json data back. Each saves one file.
+func saveMetadata() error { return saveFiles(metadataFile) }
+func savePlayers() error  { return saveFiles(playersFile) }
+func saveMatches() error  { return saveFiles(matchesFile) }
+func saveSeason() error   { return saveFiles(seasonFile) }
+
+// saveFiles writes the given files to dataDir.
+func saveFiles(files ...dataFile) error {
+	return saveFilesIn(dataDir, files...)
+}
+
+// saveFilesIn is saveFiles with the target directory as a parameter, so tests
+// can use a temporary one.
+func saveFilesIn(dir string, files ...dataFile) error {
+	// Render everything first. If any file cannot be encoded, nothing has
+	// touched the disk yet.
+	out := make([]namedData, 0, len(files))
+	for _, f := range files {
+		data, err := f.encode()
+		if err != nil {
+			return err
+		}
+		out = append(out, namedData{name: f.name, data: data})
+	}
+	return commitFiles(dir, out)
 }
 
 // functionsto load & save all data at once
@@ -180,16 +200,7 @@ func loadAllData() error {
 }
 
 func saveAllData() error {
-	if err := saveMetadata(); err != nil {
-		return err
-	}
-	if err := savePlayers(); err != nil {
-		return err
-	}
-	if err := saveMatches(); err != nil {
-		return err
-	}
-	if err := saveSeason(); err != nil {
+	if err := saveFiles(metadataFile, playersFile, matchesFile, seasonFile); err != nil {
 		return err
 	}
 	log.Println("All data saved to .json")

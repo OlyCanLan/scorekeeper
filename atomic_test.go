@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -120,4 +121,69 @@ func TestWriteFileAtomicMissingDirectory(t *testing.T) {
 	if err := writeFileAtomic(path, []byte("x"), 0644); err == nil {
 		t.Fatal("expected an error when the directory does not exist")
 	}
+}
+
+// writeFile and readFile keep the multi-file tests short.
+func writeFile(t *testing.T, path, contents string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	return string(got)
+}
+
+// assertFiles checks that dir contains exactly the given files and contents.
+func assertFiles(t *testing.T, dir string, want map[string]string) {
+	t.Helper()
+	names := listDir(t, dir)
+	if len(names) != len(want) {
+		t.Errorf("directory entries = %v, want %d files", names, len(want))
+	}
+	for name, contents := range want {
+		if got := readFile(t, filepath.Join(dir, name)); got != contents {
+			t.Errorf("%s = %q, want %q", name, got, contents)
+		}
+	}
+}
+
+func TestCommitFilesWritesAllFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "a.json"), "old a")
+	writeFile(t, filepath.Join(dir, "b.json"), "old b")
+
+	err := commitFiles(dir, []namedData{
+		{name: "a.json", data: []byte("new a")},
+		{name: "b.json", data: []byte("new b")},
+	})
+	if err != nil {
+		t.Fatalf("commitFiles: %v", err)
+	}
+
+	// Only the two live files remain: no staged files, no commit marker.
+	assertFiles(t, dir, map[string]string{"a.json": "new a", "b.json": "new b"})
+}
+
+func TestSaveFilesInEncodeFailureTouchesNothing(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "a.json"), "old a")
+	writeFile(t, filepath.Join(dir, "b.json"), "old b")
+
+	err := saveFilesIn(dir,
+		dataFile{"a.json", func() ([]byte, error) { return []byte("new a"), nil }},
+		dataFile{"b.json", func() ([]byte, error) { return nil, errors.New("cannot encode") }},
+	)
+	if err == nil {
+		t.Fatal("expected the encode error to be returned")
+	}
+
+	// Encoding happens before any writing, so both files are exactly as before.
+	assertFiles(t, dir, map[string]string{"a.json": "old a", "b.json": "old b"})
 }
