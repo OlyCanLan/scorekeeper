@@ -176,17 +176,13 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 
 		}
 
-		//save the season and players jsons
-		err_season := saveSeason()
-		err_players := savePlayers()
+		//save the season and players jsons together, so a crash cannot leave one without the other
+		err_save := saveFiles(seasonFile, playersFile)
 		//unlock botdata
 		botData.Mutex.Unlock()
 
 		//Print errors if any (AFTER UNLOCKING)
-		if err_season != nil {
-			return
-		}
-		if err_players != nil {
+		if err_save != nil {
 			return
 		}
 
@@ -302,17 +298,13 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 
 		}
 
-		//save the season and players jsons
-		err_season := saveSeason()
-		err_players := savePlayers()
+		//save the season and players jsons together, so a crash cannot leave one without the other
+		err_save := saveFiles(seasonFile, playersFile)
 		//unlock botdata
 		botData.Mutex.Unlock()
 
 		//Print errors if any (AFTER UNLOCKING)
-		if err_season != nil {
-			return
-		}
-		if err_players != nil {
+		if err_save != nil {
 			return
 		}
 
