@@ -12,7 +12,7 @@ import (
 
 // handleAdmin handles the /admin slash command and its subcommands.
 // Admin commands. Edit player data and match data
-func handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
@@ -27,31 +27,31 @@ func handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	switch sub {
 	case "player-signup": //Admin version of signup for selected player
-		handleAdminPlayerSignup(s, i)
+		b.handleAdminPlayerSignup(s, i)
 
 	case "player-decklist": //Admin verion of decklist submission.
-		handleAdminPlayerDecklist(s, i)
+		b.handleAdminPlayerDecklist(s, i)
 
 	case "player-drop": //Admin version of drop for selected player
-		handleAdminPlayerDrop(s, i)
+		b.handleAdminPlayerDrop(s, i)
 
 	case "player-points": //Manually modifies points of a specified player
-		handleAdminPlayerPoints(s, i)
+		b.handleAdminPlayerPoints(s, i)
 
 	case "player-info": //Generates player info for a specified player
-		handleAdminPlayerInfo(s, i)
+		b.handleAdminPlayerInfo(s, i)
 
 	case "match-edit": //Allows revision of a match's data using its matchID.
-		handleAdminMatchEdit(s, i)
+		b.handleAdminMatchEdit(s, i)
 
 	case "match-delete": //Removes a match from the matches data using its matchID.
-		handleAdminMatchDelete(s, i)
+		b.handleAdminMatchDelete(s, i)
 	}
 }
 
 // handleAdminPlayerSignup handles /admin player-signup.
 // Admin version of signup for selected player
-func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -320,7 +320,7 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 
 // handleAdminPlayerDecklist handles /admin player-decklist.
 // Admin verion of decklist submission.
-func handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -380,7 +380,7 @@ func handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.InteractionCre
 
 // handleAdminPlayerDrop handles /admin player-drop.
 // Admin version of drop for selected player
-func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -450,14 +450,14 @@ func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate)
 		); err != nil {
 			log.Printf("Error sending admin-drop announcement to admin channel: %v", err)
 		}
-		updateSignupEmbed(s)
+		b.updateSignupEmbed(s)
 		return
 	}
 }
 
 // handleAdminPlayerPoints handles /admin player-points.
 // Manually modifies points of a specified player
-func handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -539,7 +539,7 @@ func handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreat
 
 // handleAdminPlayerInfo handles /admin player-info.
 // Generates player info for a specified player
-func handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -669,7 +669,7 @@ func handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 // handleAdminMatchEdit handles /admin match-edit.
 // Allows revision of a match's data using its matchID.
-func handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//collect options data submitted by command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
@@ -814,7 +814,7 @@ func handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) 
 
 // handleAdminMatchDelete handles /admin match-delete.
 // Removes a match from the matches data using its matchID.
-func handleAdminMatchDelete(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminMatchDelete(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//collect options data submitted by command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 

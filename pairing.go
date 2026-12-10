@@ -14,7 +14,7 @@ import (
 )
 
 // handleRound handles the /round slash command and its subcommands.
-func handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
@@ -29,22 +29,22 @@ func handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	switch sub {
 	case "new":
-		handleRoundNew(s, i)
+		b.handleRoundNew(s, i)
 
 	case "post":
-		handleRoundPost(s, i)
+		b.handleRoundPost(s, i)
 
 	case "close":
-		handleRoundClose(s, i)
+		b.handleRoundClose(s, i)
 
 	case "check":
-		handleRoundCheck(s, i)
+		b.handleRoundCheck(s, i)
 
 	}
 }
 
 // handleRoundNew handles /round new.
-func handleRoundNew(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundNew(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Generate pairings using current standings. Assign matchups. Assign byes. Constructs round structure to seasons.json
 
@@ -299,7 +299,7 @@ CreatePairings:
 }
 
 // handleRoundPost handles /round post.
-func handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Post in weekly-matches the current round structure
 
@@ -448,7 +448,7 @@ func handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
 }
 
 // handleRoundClose handles /round close.
-func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//ENDs the round.
 	//Requirements: ALL bounty matches be reported. Kicks out early if its false.
 
@@ -815,7 +815,7 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 }
 
 // handleRoundCheck handles /round check.
-func handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//Checks if all bounty matches have been reported. Option to posts a reminder for unreported matches to weekly-matches channel.
 
 	//Gather data

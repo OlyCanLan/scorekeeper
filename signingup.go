@@ -11,25 +11,25 @@ import (
 )
 
 // handleSignup handles the /signup slash command and its subcommands.
-func handleSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 	switch sub {
 	// /signup battler
 	case "battler":
-		handleSignupBattler(s, i)
+		b.handleSignupBattler(s, i)
 
 	// /signup jammer
 	case "jammer":
-		handleSignupJammer(s, i)
+		b.handleSignupJammer(s, i)
 
 	// /signup decklist
 	case "decklist":
-		handleSignupDecklist(s, i)
+		b.handleSignupDecklist(s, i)
 	}
 }
 
 // handleDrop handles the /drop slash command.
-func handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//check if user is currently signed up
 	allowedRoles := []string{
 		os.Getenv("BATTLER_ID"),
@@ -99,14 +99,14 @@ func handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		); err != nil {
 			log.Printf("Error sending self-drop announcement to admin channel: %v", err)
 		}
-		updateSignupEmbed(s)
+		b.updateSignupEmbed(s)
 
 		return
 	}
 }
 
 // handleSignupBattler handles /signup battler.
-func handleSignupBattler(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignupBattler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//Read metadata for if league signups are open
 	signupStatus := botData.Metadata["current_season"].(map[string]interface{})["signups"].(bool)
 
@@ -240,13 +240,13 @@ func handleSignupBattler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID")); err != nil {
 		log.Printf("Error adding Battler role to %v: %v", i.Member.User.ID, err)
 	}
-	updateSignupEmbed(s)
+	b.updateSignupEmbed(s)
 	//Respond with an ephemeral message
 	replyEphemeral(s, i, "Thanks for signing up as a Battler ⚔️ for this season!\n**Please use the `/signup decklist` command to provide your decklist before the season starts.**")
 }
 
 // handleSignupJammer handles /signup jammer.
-func handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//upkeep initialization
 	guildMember, _ := s.GuildMember(i.GuildID, i.Member.User.ID)
@@ -371,13 +371,13 @@ func handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID")); err != nil {
 		log.Printf("Error adding Jammer role to %v: %v", i.Member.User.ID, err)
 	}
-	updateSignupEmbed(s)
+	b.updateSignupEmbed(s)
 	//Respond with an ephemeral message
 	replyEphemeral(s, i, "Thanks for signing up as a Jammer 👊 for this season!")
 }
 
 // handleSignupDecklist handles /signup decklist.
-func handleSignupDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignupDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//Update season.json -> "season_players" -> userID -> "decklist" -> "name" and "url"
 
 	//check if user is allowed to complete command

@@ -359,7 +359,7 @@ var commands = []*discordgo.ApplicationCommand{
 }
 
 // function to register slash commands, done as essentially last step.
-func registerCommands(s *discordgo.Session) {
+func (b *Bot) registerCommands(s *discordgo.Session) {
 
 	err := godotenv.Load()
 	if err != nil {

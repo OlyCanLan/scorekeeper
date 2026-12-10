@@ -69,7 +69,7 @@ func buildSignupEmbed(seasonNum float64, startDate time.Time) *discordgo.Message
 // Re-renders the signup embed and edits the live announcement message in
 // place. No-ops quietly if no season-open message has been recorded yet
 // (e.g. signups aren't open, or it's an old season from before this existed).
-func updateSignupEmbed(s *discordgo.Session) {
+func (b *Bot) updateSignupEmbed(s *discordgo.Session) {
 	botData.Mutex.Lock()
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
 	msgID, ok := metaData["signup_message_id"].(string)
@@ -98,7 +98,7 @@ func updateSignupEmbed(s *discordgo.Session) {
 }
 
 // handleLeague handles the /league slash command and its subcommands.
-func handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
@@ -113,19 +113,19 @@ func handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	switch sub {
 	case "open-signups":
-		handleLeagueOpenSignups(s, i)
+		b.handleLeagueOpenSignups(s, i)
 
 	case "close-signups":
-		handleLeagueCloseSignups(s, i)
+		b.handleLeagueCloseSignups(s, i)
 
 	case "new-season":
-		handleLeagueNewSeason(s, i)
+		b.handleLeagueNewSeason(s, i)
 
 	}
 }
 
 // handleDecklistReview handles the approve/reject buttons on a decklist review message.
-func handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	// Retrieve message data
 	msg, err := s.ChannelMessage(i.ChannelID, i.Message.ID)
 	if err != nil {
@@ -212,7 +212,7 @@ func handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) 
 }
 
 // handlePostReminder handles the button that posts an unreported-bounty reminder.
-func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	if i.Message == nil || len(i.Message.Embeds) == 0 {
 		return
 	}
@@ -244,7 +244,7 @@ func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 }
 
 // handleLeagueOpenSignups handles /league open-signups.
-func handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Read metadata for if league signups are open
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
@@ -275,7 +275,7 @@ func handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.InteractionCreat
 }
 
 // handleLeagueCloseSignups handles /league close-signups.
-func handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//Read metadata for if league signups are open
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
 	signupStatus := metaData["signups"].(bool)
@@ -332,7 +332,7 @@ func handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.InteractionCrea
 }
 
 // handleLeagueNewSeason handles /league new-season.
-func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	// Acknowledge immediately. This command fetches/updates every guild
 	// member's roles and can take well over Discord's 3-second response
 	// window, so we defer first and edit the response once done.
