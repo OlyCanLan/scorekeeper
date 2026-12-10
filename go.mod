@@ -1,4 +1,4 @@
-module github.com/NonDairyNeutrino/olycanlan
+module github.com/OlyCanLan/scorekeeper
 
 go 1.13
 

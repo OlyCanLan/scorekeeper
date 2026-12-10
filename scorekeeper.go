@@ -1,4 +1,4 @@
-package scorekeeper
+package main
 
 import (
 	"encoding/json"
