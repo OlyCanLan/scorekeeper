@@ -495,21 +495,10 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 	}
 
 	//Write back to the JSON data
-	err_saveMeta := saveMetadata()
-	err_saveMatches := saveMatches()
-	err_saveSeason := saveSeason()
-	err_savePlayers := savePlayers()
+	//all four files change together, so save them as one unit
+	err_save := saveFiles(metadataFile, matchesFile, seasonFile, playersFile)
 	botData.Mutex.Unlock()
-	if err_saveMeta != nil {
-		return
-	}
-	if err_saveMatches != nil {
-		return
-	}
-	if err_saveSeason != nil {
-		return
-	}
-	if err_savePlayers != nil {
+	if err_save != nil {
 		return
 	}
 

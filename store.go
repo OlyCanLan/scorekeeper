@@ -155,9 +155,11 @@ func encodeSeason() ([]byte, error) {
 	return data, err
 }
 
-// functions for saving/writing json data back. Each saves one file.
+// functions for saving/writing json data back. Each saves one file. When a
+// change touches several files (players.json is only ever saved together with
+// season.json), call saveFiles with all of them instead of calling these one
+// after another, so a crash cannot leave the files disagreeing with each other.
 func saveMetadata() error { return saveFiles(metadataFile) }
-func savePlayers() error  { return saveFiles(playersFile) }
 func saveMatches() error  { return saveFiles(matchesFile) }
 func saveSeason() error   { return saveFiles(seasonFile) }
 
