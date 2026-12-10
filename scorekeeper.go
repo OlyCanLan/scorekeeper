@@ -258,8 +258,8 @@ var commands = []*discordgo.ApplicationCommand{
 				Required:    true,
 				Choices: []*discordgo.ApplicationCommandOptionChoice{
 					{
-						Name:  "3-0",
-						Value: "3-0",
+						Name:  "2-0",
+						Value: "2-0",
 					},
 					{
 						Name:  "2-1",
@@ -309,8 +309,8 @@ var commands = []*discordgo.ApplicationCommand{
 					{
 						Type:        discordgo.ApplicationCommandOptionString,
 						Name:        "name",
-						Description: "Deck Name (Optional)",
-						Required:    false,
+						Description: "Deck Name or Archetype",
+						Required:    true,
 					},
 				},
 			},
@@ -425,6 +425,31 @@ var commands = []*discordgo.ApplicationCommand{
 			},
 			{
 				Type:        discordgo.ApplicationCommandOptionSubCommand,
+				Name:        "player-decklist",
+				Description: "Admin decklist submission for a specified player.",
+				Options: []*discordgo.ApplicationCommandOption{
+					{
+						Type:        discordgo.ApplicationCommandOptionUser,
+						Name:        "player",
+						Description: "Player",
+						Required:    true,
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionString,
+						Name:        "decklist",
+						Description: "Decklist Link",
+						Required:    true,
+					},
+					{
+						Type:        discordgo.ApplicationCommandOptionString,
+						Name:        "name",
+						Description: "Decklist Name or Archetype",
+						Required:    true,
+					},
+				},
+			},
+			{
+				Type:        discordgo.ApplicationCommandOptionSubCommand,
 				Name:        "player-drop",
 				Description: "Drops specified player from the league.",
 				Options: []*discordgo.ApplicationCommandOption{
@@ -518,8 +543,8 @@ var commands = []*discordgo.ApplicationCommand{
 						Required:    false,
 						Choices: []*discordgo.ApplicationCommandOptionChoice{
 							{
-								Name:  "3-0",
-								Value: "3-0",
+								Name:  "2-0",
+								Value: "2-0",
 							},
 							{
 								Name:  "2-1",
@@ -639,18 +664,16 @@ func buildSignupEmbed(seasonNum float64, startDate time.Time) *discordgo.Message
 	}
 
 	return &discordgo.MessageEmbed{
-		Title:       "🍁⚔️ Olympia Canadian Highlander League Signups Are Now OPEN! 👊🍁",
-		Description: fmt.Sprintf("Season %v", seasonNum),
+		Title:       fmt.Sprintf("🍁⚔️ Season %v League Signups Are Now OPEN! 👊🍁", seasonNum),
+		Description: fmt.Sprintf("BEGINS %v", startDate.Format("January 2, 2006")),
 		Color:       0xD80621, // Canadian Flag Red 🍁
 		Fields: []*discordgo.MessageEmbedField{
 			{
 				Value: fmt.Sprintf(
-					"Welcome to Olympia Canlander Season %v.\n"+
-						"The league will begin on %v. \n\n"+
+					"Welcome to Olympia Canlander Season %v.\n\n"+
 						"📝 | Signup using `/signup battler` or `/signup jammer`. Battlers must submit their decklist before the season begins.\n\n"+
 						"📖 | [RULES](https://bot.olycanlan.org/) | You can find the full rules for this season here on the website.\n",
 					seasonNum,
-					startDate.Format("January 2, 2006"),
 				),
 				Inline: false,
 			},
@@ -1048,11 +1071,15 @@ func main() {
 						"received_bye": false,
 						"role":         "battler",
 						"standings": map[string]interface{}{
-							"points":      0,
-							"wins":        0,
-							"losses":      0,
-							"game_wins":   0,
-							"game_losses": 0,
+							"points":                0,
+							"wins":                  0,
+							"losses":                0,
+							"game_wins":             0,
+							"game_losses":           0,
+							"wins_nonbounty":        0,
+							"losses_nonbounty":      0,
+							"game_wins_nonbounty":   0,
+							"game_losses_nonbounty": 0,
 						},
 					}
 
@@ -1085,10 +1112,14 @@ func main() {
 					playersHistory[i.Member.User.ID] = map[string]interface{}{
 						"discord_nickname": nickname,
 						"historical_record": map[string]interface{}{
-							"game_losses": 0,
-							"game_wins":   0,
-							"losses":      0,
-							"wins":        0,
+							"game_losses":           0,
+							"game_wins":             0,
+							"losses":                0,
+							"wins":                  0,
+							"wins_nonbounty":        0,
+							"losses_nonbounty":      0,
+							"game_wins_nonbounty":   0,
+							"game_losses_nonbounty": 0,
 						},
 						"last_decklist": map[string]interface{}{
 							"name": "",
@@ -1170,11 +1201,15 @@ func main() {
 						"received_bye": false,
 						"role":         "jammer",
 						"standings": map[string]interface{}{
-							"points":      0,
-							"wins":        0,
-							"losses":      0,
-							"game_wins":   0,
-							"game_losses": 0,
+							"points":                0,
+							"wins":                  0,
+							"losses":                0,
+							"game_wins":             0,
+							"game_losses":           0,
+							"wins_nonbounty":        0,
+							"losses_nonbounty":      0,
+							"game_wins_nonbounty":   0,
+							"game_losses_nonbounty": 0,
 						},
 					}
 
@@ -1207,10 +1242,14 @@ func main() {
 					playersHistory[i.Member.User.ID] = map[string]interface{}{
 						"discord_nickname": nickname,
 						"historical_record": map[string]interface{}{
-							"game_losses": 0,
-							"game_wins":   0,
-							"losses":      0,
-							"wins":        0,
+							"game_losses":           0,
+							"game_wins":             0,
+							"losses":                0,
+							"wins":                  0,
+							"wins_nonbounty":        0,
+							"losses_nonbounty":      0,
+							"game_wins_nonbounty":   0,
+							"game_losses_nonbounty": 0,
 						},
 						"last_decklist": map[string]interface{}{
 							"name": "",
@@ -1335,6 +1374,7 @@ func main() {
 				//Assign the playerDecklistData
 				playerDecklistData.(map[string]interface{})["url"] = url
 				playerDecklistData.(map[string]interface{})["name"] = name
+				playerDecklistData.(map[string]interface{})["approved"] = false
 
 				//Save season.json
 				err_season := saveSeason()
@@ -1662,19 +1702,23 @@ func main() {
 					playerHistRecord := playerDataHist["historical_record"].(map[string]interface{})
 					playerLastDeck := playerDataHist["last_decklist"].(map[string]interface{})
 
-					//Update historical_record
+					//Update historical_record (merging bounty + nonbounty data)
 					playerHistRecord["wins"] =
 						playerHistRecord["wins"].(float64) +
-							playerSeasonStandings["wins"].(float64)
+							playerSeasonStandings["wins"].(float64) +
+							playerSeasonStandings["wins_nonbounty"].(float64)
 					playerHistRecord["losses"] =
 						playerHistRecord["losses"].(float64) +
-							playerSeasonStandings["losses"].(float64)
+							playerSeasonStandings["losses"].(float64) +
+							playerSeasonStandings["losses_nonbounty"].(float64)
 					playerHistRecord["game_wins"] =
 						playerHistRecord["game_wins"].(float64) +
-							playerSeasonStandings["game_wins"].(float64)
+							playerSeasonStandings["game_wins"].(float64) +
+							playerSeasonStandings["game_wins_nonbounty"].(float64)
 					playerHistRecord["game_losses"] =
 						playerHistRecord["game_losses"].(float64) +
-							playerSeasonStandings["game_losses"].(float64)
+							playerSeasonStandings["game_losses"].(float64) +
+							playerSeasonStandings["game_losses_nonbounty"].(float64)
 
 					//Update last_decklist only if they submitted one (as a battler)
 					if playerDataSeason["role"].(string) == "battler" {
@@ -1871,8 +1915,12 @@ func main() {
 					playerData := player.(map[string]interface{})
 
 					active := playerData["active"].(bool)
+					if !active { //if active == FALSE skip player
+						continue
+					}
 
-					if !active { // if active == FALSE skip player
+					role := playerData["role"].(string)
+					if role == "jammer" { //if JAMMER skip player
 						continue
 					}
 
@@ -2158,6 +2206,27 @@ func main() {
 					})
 				}
 
+				//Add a list of available jammers to the bottom of the embed
+				var jammers []string
+				for id, player := range playerData {
+					p := player.(map[string]interface{})
+					if p["role"].(string) != "jammer" {
+						continue
+					}
+					if active, _ := p["active"].(bool); !active {
+						continue
+					}
+					jammers = append(jammers, fmt.Sprintf("<@%s>", id))
+				}
+				if len(jammers) > 0 {
+					sort.Strings(jammers) //map iteration is random, so sort for a stable order
+					fields = append(fields, &discordgo.MessageEmbedField{
+						Name:   "👊 Available Jammers",
+						Value:  strings.Join(jammers, ", "),
+						Inline: false,
+					})
+				}
+
 				//Clear pending round
 				roundsData["pending"] = nil
 
@@ -2168,10 +2237,13 @@ func main() {
 					return
 				}
 
+				twoWeeks := time.Now().In(time.FixedZone("PST", -8*60*60)).AddDate(0, 0, 14).Format("01/02/06")
+
 				//build embed
 				embed := &discordgo.MessageEmbed{
-					Title:  fmt.Sprintf("🍁 Round %d Pairings 🍁", currentRound),
-					Fields: fields,
+					Title:       fmt.Sprintf("🍁 Round %d Pairings | Closing: %v 🍁", currentRound, twoWeeks),
+					Description: "Report your matches using `/result` in any chat channel. Good luck!",
+					Fields:      fields,
 				}
 
 				//Make announcement
@@ -2179,7 +2251,7 @@ func main() {
 					os.Getenv("MATCHES_CHNL_ID"),
 
 					&discordgo.MessageSend{
-						Content: "@everyone",
+						Content: fmt.Sprintf("<@&%v> <@&%v>", os.Getenv("BATTLER_ID"), os.Getenv("JAMMER_ID")),
 
 						Embeds: []*discordgo.MessageEmbed{
 							embed,
@@ -2187,7 +2259,7 @@ func main() {
 
 						AllowedMentions: &discordgo.MessageAllowedMentions{
 							Parse: []discordgo.AllowedMentionType{
-								discordgo.AllowedMentionTypeEveryone,
+								discordgo.AllowedMentionTypeRoles,
 							},
 						},
 					},
@@ -2375,17 +2447,28 @@ func main() {
 					wStandings := wPlayerData["standings"].(map[string]interface{})
 					lStandings := lPlayerData["standings"].(map[string]interface{})
 
-					//Apply changes to winner's standings data
+					//Apply points to winner/loser standings data
 					wStandings["points"] = wStandings["points"].(float64) + float64(wPoints)
-					wStandings["wins"] = wStandings["wins"].(float64) + float64(1)
-					wStandings["game_wins"] = wStandings["game_wins"].(float64) + float64(resultW)
-					wStandings["game_losses"] = wStandings["game_losses"].(float64) + float64(resultL)
-
-					//Apply changes to loser's standings data
 					lStandings["points"] = lStandings["points"].(float64) + float64(lPoints)
-					lStandings["losses"] = lStandings["losses"].(float64) + float64(1)
-					lStandings["game_wins"] = lStandings["game_wins"].(float64) + float64(resultL)
-					lStandings["game_losses"] = lStandings["game_losses"].(float64) + float64(resultW)
+
+					//Apply win/losses if bounty (for round generation)
+					if matchData["bounty"].(bool) {
+						wStandings["wins"] = wStandings["wins"].(float64) + float64(1)
+						wStandings["game_wins"] = wStandings["game_wins"].(float64) + float64(resultW)
+						wStandings["game_losses"] = wStandings["game_losses"].(float64) + float64(resultL)
+
+						lStandings["losses"] = lStandings["losses"].(float64) + float64(1)
+						lStandings["game_wins"] = lStandings["game_wins"].(float64) + float64(resultL)
+						lStandings["game_losses"] = lStandings["game_losses"].(float64) + float64(resultW)
+					} else {
+						wStandings["wins_nonbounty"] = wStandings["wins_nonbounty"].(float64) + float64(1)
+						wStandings["game_wins_nonbounty"] = wStandings["game_wins_nonbounty"].(float64) + float64(resultW)
+						wStandings["game_losses_nonbounty"] = wStandings["game_losses_nonbounty"].(float64) + float64(resultL)
+
+						lStandings["losses_nonbounty"] = lStandings["losses_nonbounty"].(float64) + float64(1)
+						lStandings["game_wins_nonbounty"] = lStandings["game_wins_nonbounty"].(float64) + float64(resultL)
+						lStandings["game_losses_nonbounty"] = lStandings["game_losses_nonbounty"].(float64) + float64(resultW)
+					}
 
 					//Set match as logged
 					matchData["status"] = "logged"
@@ -2415,31 +2498,47 @@ func main() {
 				//Share new standings
 				//Construct Standings Table Embed
 				type StandingsEntry struct {
-					ID     string
-					Wins   int
-					Losses int
-					Points int
+					ID               string
+					Role             string
+					Wins             int
+					Losses           int
+					Points           int
+					Wins_nonbounty   int
+					Losses_nonbounty int
 				}
 
 				//Standings -> list of entries
 				var standings []StandingsEntry
+				var jammers []StandingsEntry
 
 				for playerID, player := range playersData {
 					p := player.(map[string]interface{})
 
 					role := p["role"].(string)
 
-					if role != "battler" { // skip non-battlers
+					pStandings := p["standings"].(map[string]interface{})
+
+					if role != "battler" { // track jammers separately
+						jammers = append(jammers, StandingsEntry{
+							ID:               playerID,
+							Role:             role,
+							Wins:             int(pStandings["wins"].(float64)),
+							Losses:           int(pStandings["losses"].(float64)),
+							Points:           int(pStandings["points"].(float64)),
+							Wins_nonbounty:   int(pStandings["wins_nonbounty"].(float64)),
+							Losses_nonbounty: int(pStandings["losses_nonbounty"].(float64)),
+						})
 						continue
 					}
 
-					pStandings := p["standings"].(map[string]interface{})
-
 					standings = append(standings, StandingsEntry{
-						ID:     playerID,
-						Wins:   int(pStandings["wins"].(float64)),
-						Losses: int(pStandings["losses"].(float64)),
-						Points: int(pStandings["points"].(float64)),
+						ID:               playerID,
+						Role:             role,
+						Wins:             int(pStandings["wins"].(float64)),
+						Losses:           int(pStandings["losses"].(float64)),
+						Points:           int(pStandings["points"].(float64)),
+						Wins_nonbounty:   int(pStandings["wins_nonbounty"].(float64)),
+						Losses_nonbounty: int(pStandings["losses_nonbounty"].(float64)),
 					})
 				}
 
@@ -2459,6 +2558,12 @@ func main() {
 					}
 					//Then by points
 					return standings[i].Points > standings[j].Points
+				})
+
+				//Sort Jammers
+				sort.Slice(jammers, func(i, j int) bool {
+					//Sort by points
+					return jammers[i].Wins > jammers[j].Wins
 				})
 
 				// Group entries by record
@@ -2482,12 +2587,27 @@ func main() {
 					// Build the value string for this record group
 					var sb strings.Builder
 					for _, p := range recordGroups[record] {
-						sb.WriteString(fmt.Sprintf("<@%s> | %d pts\n", p.ID, p.Points))
+						totalWins := p.Wins + p.Wins_nonbounty
+						totalLosses := p.Losses + p.Losses_nonbounty
+						sb.WriteString(fmt.Sprintf("<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, totalWins, totalLosses))
 					}
 
 					standingsFields = append(standingsFields, &discordgo.MessageEmbedField{
 						Name:   record,
 						Value:  sb.String(),
+						Inline: false,
+					})
+				}
+
+				//Append jammers to bottom
+				if len(jammers) > 0 {
+					var jb strings.Builder
+					for _, p := range jammers {
+						jb.WriteString(fmt.Sprintf("<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, p.Wins_nonbounty, p.Losses_nonbounty))
+					}
+					standingsFields = append(standingsFields, &discordgo.MessageEmbedField{
+						Name:   "👊 Jammers",
+						Value:  jb.String(),
 						Inline: false,
 					})
 				}
@@ -2905,6 +3025,63 @@ func main() {
 					//Respond with an ephemeral message
 					replyEphemeral(s, i, fmt.Sprintf("<@%v> has been signed up as a Jammer 👊 for this season!", player.ID))
 				}
+
+			case "player-decklist": //Admin verion of decklist submission.
+
+				//Gather info submitted in command
+				subOptions := i.ApplicationCommandData().Options[0].Options
+
+				//Player
+				player := subOptions[0].UserValue(s)
+
+				//decklist & name
+				url := subOptions[1].StringValue()
+				name := subOptions[2].StringValue()
+
+				//Lock bot data
+				botData.Mutex.Lock()
+
+				//Logic check if player already in season data
+				existingSeasonPlayer, exists := botData.Season["season_players"].(map[string]interface{})[player.ID]
+
+				//If exists = false, then there is something here. They dont have player data in season.json but are holding the battler role.
+				if !exists {
+					replyEphemeral(s, i, fmt.Sprintf("No seasonal player data found for <@%v>. Contact the bot administrator.", player.ID))
+					botData.Mutex.Unlock()
+					return
+				}
+
+				//Get player decklist data
+				playerDecklistData := existingSeasonPlayer.(map[string]interface{})["decklist"]
+
+				//Normalize the URL formatting
+				if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+					url = "https://" + url
+				}
+				_, err := neturl.ParseRequestURI(url)
+				if err != nil {
+					replyEphemeral(s, i, fmt.Sprintf("The URL provided is invalid. Please resubmit `/admin player-decklist` with a valid URL.\n%v", url))
+					botData.Mutex.Unlock()
+					return
+				}
+
+				//Assign the playerDecklistData
+				playerDecklistData.(map[string]interface{})["url"] = url
+				playerDecklistData.(map[string]interface{})["name"] = name
+				playerDecklistData.(map[string]interface{})["approved"] = true
+
+				//Save season.json
+				err_season := saveSeason()
+				//Unlock botdata
+				botData.Mutex.Unlock()
+				//Print errors AFTER unlock
+				if err_season != nil {
+					replyEphemeral(s, i, "Failed to save the decklist. Check the bot logs.")
+					return
+				}
+
+				//Reply with ephemeral reply confirming submission
+				replyEphemeral(s, i, fmt.Sprintf("<@%v>'s decklist has been submitted.\n[%v](%v)", player.ID, name, url))
 
 			case "player-drop": //Admin version of drop for selected player
 
@@ -3477,17 +3654,11 @@ func main() {
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 		case "post_reminder":
-			msg, err := s.ChannelMessage(i.ChannelID, i.Message.ID)
-
-			// Sanity checks
-			if err != nil {
-				return
-			}
-			if len(msg.Embeds) == 0 {
+			if i.Message == nil || len(i.Message.Embeds) == 0 {
 				return
 			}
 
-			embed := msg.Embeds[0]
+			embed := i.Message.Embeds[0]
 			embed.Title = "Unreported Bounty Reminder"
 
 			s.ChannelMessageSendComplex(
