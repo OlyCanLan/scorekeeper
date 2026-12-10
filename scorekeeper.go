@@ -50,8 +50,15 @@ func main() {
 		log.Println("Tokens loaded.")
 	}
 
+	// read and check every setting up front, so a missing one stops the bot
+	// here with a clear message instead of misbehaving later
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Fatalln("Error in configuration:", err)
+	}
+
 	// then set up the connection to Discord as the bot
-	discord, err := discordgo.New("Bot " + os.Getenv("DISCORD_TOKEN"))
+	discord, err := discordgo.New("Bot " + cfg.DiscordToken)
 	if err != nil {
 		log.Fatalln("Error connecting to Discord:", err)
 	} else {
