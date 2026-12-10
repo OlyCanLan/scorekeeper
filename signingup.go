@@ -32,8 +32,8 @@ func (b *Bot) handleSignup(s *discordgo.Session, i *discordgo.InteractionCreate)
 func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//check if user is currently signed up
 	allowedRoles := []string{
-		os.Getenv("BATTLER_ID"),
-		os.Getenv("JAMMER_ID"),
+		b.cfg.BattlerRoleID,
+		b.cfg.JammerRoleID,
 	}
 	// if they dont have the role, reply and return
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -53,11 +53,11 @@ func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	for _, r := range guildMember.Roles {
 		roleName := ""
 
-		if r == os.Getenv("BATTLER_ID") {
+		if r == b.cfg.BattlerRoleID {
 			roleName = "Battler ⚔️"
 		}
 
-		if r == os.Getenv("JAMMER_ID") {
+		if r == b.cfg.JammerRoleID {
 			roleName = "Jammer 👊"
 		}
 
@@ -70,7 +70,7 @@ func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, r); err != nil {
 			log.Printf("Error removing role %v from %v: %v", r, i.Member.User.ID, err)
 		}
-		if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("INACTIVE_ID")); err != nil {
+		if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, b.cfg.InactiveRoleID); err != nil {
 			log.Printf("Error adding inactive role to %v: %v", i.Member.User.ID, err)
 		}
 
@@ -95,7 +95,7 @@ func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		//Make drop announcement in organizer channel
 		if _, err := s.ChannelMessageSend(
 			os.Getenv("ADMIN_CHNL_ID"),
-			fmt.Sprintf("<@&%v>\n<@%v> has self-dropped as a %v for the current season.\n**Reason:** *%v*", os.Getenv("ORGANIZER_ID"), i.Member.User.ID, roleName, dropReason),
+			fmt.Sprintf("<@&%v>\n<@%v> has self-dropped as a %v for the current season.\n**Reason:** *%v*", b.cfg.OrganizerRoleID, i.Member.User.ID, roleName, dropReason),
 		); err != nil {
 			log.Printf("Error sending self-drop announcement to admin channel: %v", err)
 		}
@@ -121,13 +121,13 @@ func (b *Bot) handleSignupBattler(s *discordgo.Session, i *discordgo.Interaction
 
 	//check current roles. If already a battler, let them know they are signed up. If they are a jammer, remove the jammer role
 	for _, r := range guildMember.Roles {
-		if r == os.Getenv("BATTLER_ID") {
+		if r == b.cfg.BattlerRoleID {
 			//Already signed up!
 			replyEphemeral(s, i, "You are already signed up as a Battler ⚔️ for this season.\n*If you would like to change roles to a Jammer 👊 you can use the `/signup jammer` command.*")
 			return
 		}
-		if r == os.Getenv("JAMMER_ID") {
-			if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID")); err != nil {
+		if r == b.cfg.JammerRoleID {
+			if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, b.cfg.JammerRoleID); err != nil {
 				log.Printf("Error removing Jammer role from %v: %v", i.Member.User.ID, err)
 			}
 		}
@@ -237,7 +237,7 @@ func (b *Bot) handleSignupBattler(s *discordgo.Session, i *discordgo.Interaction
 	}
 
 	//Add battler role
-	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID")); err != nil {
+	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, b.cfg.BattlerRoleID); err != nil {
 		log.Printf("Error adding Battler role to %v: %v", i.Member.User.ID, err)
 	}
 	b.updateSignupEmbed(s)
@@ -253,13 +253,13 @@ func (b *Bot) handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionC
 
 	//check current roles. If already a jammer, let them know they are signed up. If they are a battler, remove the battler role
 	for _, r := range guildMember.Roles {
-		if r == os.Getenv("JAMMER_ID") {
+		if r == b.cfg.JammerRoleID {
 			//Already signed up!
 			replyEphemeral(s, i, "You are already signed up as a Jammer 👊 for this season.\n*If you would like to change roles to a Battler ⚔️ and signups are currently open you can use the `/signup battler` command.*")
 			return
 		}
-		if r == os.Getenv("BATTLER_ID") {
-			if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID")); err != nil {
+		if r == b.cfg.BattlerRoleID {
+			if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, b.cfg.BattlerRoleID); err != nil {
 				log.Printf("Error removing Battler role from %v: %v", i.Member.User.ID, err)
 			}
 		}
@@ -368,7 +368,7 @@ func (b *Bot) handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionC
 	}
 
 	//Add jammer role
-	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID")); err != nil {
+	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, b.cfg.JammerRoleID); err != nil {
 		log.Printf("Error adding Jammer role to %v: %v", i.Member.User.ID, err)
 	}
 	b.updateSignupEmbed(s)
@@ -382,7 +382,7 @@ func (b *Bot) handleSignupDecklist(s *discordgo.Session, i *discordgo.Interactio
 
 	//check if user is allowed to complete command
 	allowedRoles := []string{
-		os.Getenv("BATTLER_ID"),
+		b.cfg.BattlerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -403,7 +403,7 @@ func (b *Bot) handleSignupDecklist(s *discordgo.Session, i *discordgo.Interactio
 		//Make error announcement in organizer channel
 		if _, err := s.ChannelMessageSend(
 			os.Getenv("ADMIN_CHNL_ID"),
-			fmt.Sprintf("<@&%v> - Bot failed to retrieve <@%v>'s player data for decklist submission.\nThey either incorrectly have the Battler ⚔️ role, or their data has been corrupted.", os.Getenv("ORGANIZER_ID"), i.Member.User.ID),
+			fmt.Sprintf("<@&%v> - Bot failed to retrieve <@%v>'s player data for decklist submission.\nThey either incorrectly have the Battler ⚔️ role, or their data has been corrupted.", b.cfg.OrganizerRoleID, i.Member.User.ID),
 		); err != nil {
 			log.Printf("Error sending decklist data failure notice to admin channel: %v", err)
 		}
@@ -507,7 +507,7 @@ func (b *Bot) handleSignupDecklist(s *discordgo.Session, i *discordgo.Interactio
 	_, err_post := s.ChannelMessageSendComplex(
 		os.Getenv("ADMIN_CHNL_ID"),
 		&discordgo.MessageSend{
-			Content: fmt.Sprintf("<@&%v>", os.Getenv("ORGANIZER_ID")),
+			Content: fmt.Sprintf("<@&%v>", b.cfg.OrganizerRoleID),
 			Embed:   embed,
 			Components: []discordgo.MessageComponent{
 				discordgo.ActionsRow{

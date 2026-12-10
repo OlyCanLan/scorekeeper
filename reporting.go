@@ -14,8 +14,8 @@ func (b *Bot) handleResult(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 	//check if user is allowed to complete command
 	allowedRoles := []string{
-		os.Getenv("BATTLER_ID"),
-		os.Getenv("JAMMER_ID"),
+		b.cfg.BattlerRoleID,
+		b.cfg.JammerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {

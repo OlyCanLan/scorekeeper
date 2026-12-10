@@ -103,7 +103,7 @@ func (b *Bot) handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 	//role check here for ADMINS only
 	allowedRoles := []string{
-		os.Getenv("ORGANIZER_ID"),
+		b.cfg.OrganizerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -513,12 +513,12 @@ func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.Interacti
 
 		//Clear battler
 		if memberHasRole(member, []string{
-			os.Getenv("BATTLER_ID"),
+			b.cfg.BattlerRoleID,
 		}) {
 			if err := s.GuildMemberRoleRemove(
 				i.GuildID,
 				member.User.ID,
-				os.Getenv("BATTLER_ID"),
+				b.cfg.BattlerRoleID,
 			); err != nil {
 				log.Printf("Error removing Battler role from %v: %v", member.User.ID, err)
 			}
@@ -527,12 +527,12 @@ func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.Interacti
 
 		//Clear jammer
 		if memberHasRole(member, []string{
-			os.Getenv("JAMMER_ID"),
+			b.cfg.JammerRoleID,
 		}) {
 			if err := s.GuildMemberRoleRemove(
 				i.GuildID,
 				member.User.ID,
-				os.Getenv("JAMMER_ID"),
+				b.cfg.JammerRoleID,
 			); err != nil {
 				log.Printf("Error removing Jammer role from %v: %v", member.User.ID, err)
 			}
@@ -542,12 +542,12 @@ func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.Interacti
 		//If they had either role, and they dont have the previous league player role, add that role.
 		if hadRole {
 			if !memberHasRole(member, []string{
-				os.Getenv("INACTIVE_ID"),
+				b.cfg.InactiveRoleID,
 			}) {
 				if err := s.GuildMemberRoleAdd(
 					i.GuildID,
 					member.User.ID,
-					os.Getenv("INACTIVE_ID"),
+					b.cfg.InactiveRoleID,
 				); err != nil {
 					log.Printf("Error adding inactive role to %v: %v", member.User.ID, err)
 				}

@@ -19,7 +19,7 @@ func (b *Bot) handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) 
 
 	//role check here for ADMINS only
 	allowedRoles := []string{
-		os.Getenv("ORGANIZER_ID"),
+		b.cfg.OrganizerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -423,7 +423,7 @@ func (b *Bot) handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCrea
 		os.Getenv("MATCHES_CHNL_ID"),
 
 		&discordgo.MessageSend{
-			Content: fmt.Sprintf("<@&%v> <@&%v>", os.Getenv("BATTLER_ID"), os.Getenv("JAMMER_ID")),
+			Content: fmt.Sprintf("<@&%v> <@&%v>", b.cfg.BattlerRoleID, b.cfg.JammerRoleID),
 
 			Embeds: []*discordgo.MessageEmbed{
 				embed,

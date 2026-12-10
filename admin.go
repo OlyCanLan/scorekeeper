@@ -17,7 +17,7 @@ func (b *Bot) handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) 
 
 	//role check here for ADMINS only
 	allowedRoles := []string{
-		os.Getenv("ORGANIZER_ID"),
+		b.cfg.OrganizerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -79,13 +79,13 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 
 		//check current roles. If already a battler, let them know they are signed up. If they are a jammer, remove the jammer role
 		for _, r := range guildMember.Roles {
-			if r == os.Getenv("BATTLER_ID") {
+			if r == b.cfg.BattlerRoleID {
 				//Already signed up!
 				replyEphemeral(s, i, fmt.Sprintf("<@%v> is already signed up as a Battler ⚔️ for this season.", player.ID))
 				return
 			}
-			if r == os.Getenv("JAMMER_ID") {
-				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+			if r == b.cfg.JammerRoleID {
+				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, b.cfg.JammerRoleID); err != nil {
 					log.Printf("Error removing Jammer role from %v: %v", player.ID, err)
 				}
 			}
@@ -187,7 +187,7 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 		}
 
 		//Add battler role
-		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, b.cfg.BattlerRoleID); err != nil {
 			log.Printf("Error adding Battler role to %v: %v", player.ID, err)
 		}
 
@@ -202,13 +202,13 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 		//check current roles. If already a jammer, let them know they are signed up. If they are a battler, remove the battler role
 
 		for _, r := range guildMember.Roles {
-			if r == os.Getenv("JAMMER_ID") {
+			if r == b.cfg.JammerRoleID {
 				//Already signed up!
 				replyEphemeral(s, i, fmt.Sprintf("<@%v> is already signed up as a Jammer 👊 for this season.", player.ID))
 				return
 			}
-			if r == os.Getenv("BATTLER_ID") {
-				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+			if r == b.cfg.BattlerRoleID {
+				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, b.cfg.BattlerRoleID); err != nil {
 					log.Printf("Error removing Battler role from %v: %v", player.ID, err)
 				}
 			}
@@ -309,7 +309,7 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 		}
 
 		//Add jammer role
-		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, b.cfg.JammerRoleID); err != nil {
 			log.Printf("Error adding Jammer role to %v: %v", player.ID, err)
 		}
 
@@ -393,8 +393,8 @@ func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.Interacti
 
 	//check if user is currently signed up
 	allowedRoles := []string{
-		os.Getenv("BATTLER_ID"),
-		os.Getenv("JAMMER_ID"),
+		b.cfg.BattlerRoleID,
+		b.cfg.JammerRoleID,
 	}
 
 	// if they dont have the role, reply and return
@@ -406,11 +406,11 @@ func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.Interacti
 	for _, r := range guildMember.Roles {
 		roleName := ""
 
-		if r == os.Getenv("BATTLER_ID") {
+		if r == b.cfg.BattlerRoleID {
 			roleName = "Battler ⚔️"
 		}
 
-		if r == os.Getenv("JAMMER_ID") {
+		if r == b.cfg.JammerRoleID {
 			roleName = "Jammer 👊"
 		}
 
@@ -423,7 +423,7 @@ func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.Interacti
 		if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, r); err != nil {
 			log.Printf("Error removing role %v from %v: %v", r, player.ID, err)
 		}
-		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("INACTIVE_ID")); err != nil {
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, b.cfg.InactiveRoleID); err != nil {
 			log.Printf("Error adding inactive role to %v: %v", player.ID, err)
 		}
 
@@ -446,7 +446,7 @@ func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.Interacti
 		//Make drop announcement in organizer channel
 		if _, err := s.ChannelMessageSend(
 			os.Getenv("ADMIN_CHNL_ID"),
-			fmt.Sprintf("<@&%v>\n<@%v> has been admin-dropped as a %v for the current season.", os.Getenv("ORGANIZER_ID"), player.ID, roleName),
+			fmt.Sprintf("<@&%v>\n<@%v> has been admin-dropped as a %v for the current season.", b.cfg.OrganizerRoleID, player.ID, roleName),
 		); err != nil {
 			log.Printf("Error sending admin-drop announcement to admin channel: %v", err)
 		}
@@ -525,7 +525,7 @@ func (b *Bot) handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.Interac
 	if _, err := s.ChannelMessageSend(
 		os.Getenv("ADMIN_CHNL_ID"),
 		fmt.Sprintf("<@&%v>\n<@%v> points adjusted by <@%v>:\n   *`%v` -> `%v` (%v %v)*",
-			os.Getenv("ORGANIZER_ID"),
+			b.cfg.OrganizerRoleID,
 			player.ID,
 			i.Member.User.ID,
 			originalPoints,
