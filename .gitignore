@@ -32,5 +32,6 @@ go.work.sum
 # .vscode/
 
 # build artifacts
-olycanlan
+scorekeeper
 site/public
+site/.hugo_build.lock

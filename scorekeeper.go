@@ -605,7 +605,7 @@ func registerCommands(s *discordgo.Session) {
 // Ephemeral reply function.
 // Cleans up the code quite a bit. Does not handle embeds. ALWAYS ephemeral
 func replyEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
-	s.InteractionRespond(
+	if err := s.InteractionRespond(
 		i.Interaction,
 		&discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -614,19 +614,23 @@ func replyEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, messag
 				Flags:   discordgo.MessageFlagsEphemeral,
 			},
 		},
-	)
+	); err != nil {
+		log.Printf("Error sending ephemeral reply: %v", err)
+	}
 }
 
 // Like replyEphemeral, but for use after the interaction has already been
 // deferred with InteractionResponseDeferredChannelMessageWithSource.
 // Edits the deferred response instead of sending an initial one.
 func replyEphemeralDeferred(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
-	s.InteractionResponseEdit(
+	if _, err := s.InteractionResponseEdit(
 		i.Interaction,
 		&discordgo.WebhookEdit{
 			Content: &message,
 		},
-	)
+	); err != nil {
+		log.Printf("Error editing deferred reply: %v", err)
+	}
 }
 
 // Builds the season-open announcement embed, including a live snapshot of
@@ -1033,7 +1037,9 @@ func main() {
 						return
 					}
 					if r == os.Getenv("JAMMER_ID") {
-						s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID"))
+						if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID")); err != nil {
+							log.Printf("Error removing Jammer role from %v: %v", i.Member.User.ID, err)
+						}
 					}
 				}
 
@@ -1145,7 +1151,9 @@ func main() {
 				}
 
 				//Add battler role
-				s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID"))
+				if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID")); err != nil {
+					log.Printf("Error adding Battler role to %v: %v", i.Member.User.ID, err)
+				}
 				updateSignupEmbed(s)
 				//Respond with an ephemeral message
 				replyEphemeral(s, i, "Thanks for signing up as a Battler ⚔️ for this season!\n**Please use the `/signup decklist` command to provide your decklist before the season starts.**")
@@ -1164,7 +1172,9 @@ func main() {
 						return
 					}
 					if r == os.Getenv("BATTLER_ID") {
-						s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID"))
+						if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID")); err != nil {
+							log.Printf("Error removing Battler role from %v: %v", i.Member.User.ID, err)
+						}
 					}
 				}
 
@@ -1275,7 +1285,9 @@ func main() {
 				}
 
 				//Add jammer role
-				s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID"))
+				if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID")); err != nil {
+					log.Printf("Error adding Jammer role to %v: %v", i.Member.User.ID, err)
+				}
 				updateSignupEmbed(s)
 				//Respond with an ephemeral message
 				replyEphemeral(s, i, "Thanks for signing up as a Jammer 👊 for this season!")
@@ -1305,10 +1317,12 @@ func main() {
 					replyEphemeral(s, i, fmt.Sprintf("No seasonal player data found for <@%v>. An organizer will correct the issue shortly", i.Member.User.ID))
 
 					//Make error announcement in organizer channel
-					s.ChannelMessageSend(
+					if _, err := s.ChannelMessageSend(
 						os.Getenv("ADMIN_CHNL_ID"),
 						fmt.Sprintf("<@&%v> - Bot failed to retrieve <@%v>'s player data for decklist submission.\nThey either incorrectly have the Battler ⚔️ role, or their data has been corrupted.", os.Getenv("ORGANIZER_ID"), i.Member.User.ID),
-					)
+					); err != nil {
+						log.Printf("Error sending decklist data failure notice to admin channel: %v", err)
+					}
 					botData.Mutex.Unlock()
 					return
 				}
@@ -1473,8 +1487,12 @@ func main() {
 				}
 
 				//Remove the current role and add the Past League Player role
-				s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, r)
-				s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("INACTIVE_ID"))
+				if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, r); err != nil {
+					log.Printf("Error removing role %v from %v: %v", r, i.Member.User.ID, err)
+				}
+				if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("INACTIVE_ID")); err != nil {
+					log.Printf("Error adding inactive role to %v: %v", i.Member.User.ID, err)
+				}
 
 				//Revise the player's data in season.json
 				//lock the data and unlock once returned/finished
@@ -1495,10 +1513,12 @@ func main() {
 				//Tell the player they have been dropped
 				replyEphemeral(s, i, fmt.Sprintf("You have been dropped as a %v for the current season. Hope to see you again in the future!", roleName))
 				//Make drop announcement in organizer channel
-				s.ChannelMessageSend(
+				if _, err := s.ChannelMessageSend(
 					os.Getenv("ADMIN_CHNL_ID"),
 					fmt.Sprintf("<@&%v>\n<@%v> has self-dropped as a %v for the current season.\n**Reason:** *%v*", os.Getenv("ORGANIZER_ID"), i.Member.User.ID, roleName, dropReason),
-				)
+				); err != nil {
+					log.Printf("Error sending self-drop announcement to admin channel: %v", err)
+				}
 				updateSignupEmbed(s)
 
 				return
@@ -1607,12 +1627,14 @@ func main() {
 				// member's roles and can take well over Discord's 3-second response
 				// window, so we defer first and edit the response once done.
 
-				s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+				if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 					Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 					Data: &discordgo.InteractionResponseData{
 						Flags: discordgo.MessageFlagsEphemeral,
 					},
-				})
+				}); err != nil {
+					log.Printf("Error deferring reply: %v", err)
+				}
 
 				//Read metadata for if league signups are open
 				botData.Mutex.Lock()
@@ -1794,11 +1816,13 @@ func main() {
 					if memberHasRole(member, []string{
 						os.Getenv("BATTLER_ID"),
 					}) {
-						s.GuildMemberRoleRemove(
+						if err := s.GuildMemberRoleRemove(
 							i.GuildID,
 							member.User.ID,
 							os.Getenv("BATTLER_ID"),
-						)
+						); err != nil {
+							log.Printf("Error removing Battler role from %v: %v", member.User.ID, err)
+						}
 						hadRole = true
 					}
 
@@ -1806,11 +1830,13 @@ func main() {
 					if memberHasRole(member, []string{
 						os.Getenv("JAMMER_ID"),
 					}) {
-						s.GuildMemberRoleRemove(
+						if err := s.GuildMemberRoleRemove(
 							i.GuildID,
 							member.User.ID,
 							os.Getenv("JAMMER_ID"),
-						)
+						); err != nil {
+							log.Printf("Error removing Jammer role from %v: %v", member.User.ID, err)
+						}
 						hadRole = true
 					}
 
@@ -1819,11 +1845,13 @@ func main() {
 						if !memberHasRole(member, []string{
 							os.Getenv("INACTIVE_ID"),
 						}) {
-							s.GuildMemberRoleAdd(
+							if err := s.GuildMemberRoleAdd(
 								i.GuildID,
 								member.User.ID,
 								os.Getenv("INACTIVE_ID"),
-							)
+							); err != nil {
+								log.Printf("Error adding inactive role to %v: %v", member.User.ID, err)
+							}
 						}
 					}
 				}
@@ -2113,7 +2141,7 @@ func main() {
 				}
 
 				//send ephemeral reply
-				s.InteractionRespond(
+				if err := s.InteractionRespond(
 					i.Interaction,
 					&discordgo.InteractionResponse{
 						Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -2125,7 +2153,9 @@ func main() {
 							Flags: discordgo.MessageFlagsEphemeral,
 						},
 					},
-				)
+				); err != nil {
+					log.Printf("Error sending round pairings review reply: %v", err)
+				}
 
 			case "post":
 
@@ -2357,7 +2387,7 @@ func main() {
 						Fields: fields,
 					}
 
-					s.InteractionRespond(
+					if err := s.InteractionRespond(
 						i.Interaction,
 						&discordgo.InteractionResponse{
 							Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -2380,7 +2410,9 @@ func main() {
 								Flags: discordgo.MessageFlagsEphemeral,
 							},
 						},
-					)
+					); err != nil {
+						log.Printf("Error sending round close failure reply: %v", err)
+					}
 					botData.Mutex.Unlock()
 					return
 				}
@@ -2589,7 +2621,7 @@ func main() {
 					for _, p := range recordGroups[record] {
 						totalWins := p.Wins + p.Wins_nonbounty
 						totalLosses := p.Losses + p.Losses_nonbounty
-						sb.WriteString(fmt.Sprintf("<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, totalWins, totalLosses))
+						fmt.Fprintf(&sb, "<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, totalWins, totalLosses)
 					}
 
 					standingsFields = append(standingsFields, &discordgo.MessageEmbedField{
@@ -2603,7 +2635,7 @@ func main() {
 				if len(jammers) > 0 {
 					var jb strings.Builder
 					for _, p := range jammers {
-						jb.WriteString(fmt.Sprintf("<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, p.Wins_nonbounty, p.Losses_nonbounty))
+						fmt.Fprintf(&jb, "<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, p.Wins_nonbounty, p.Losses_nonbounty)
 					}
 					standingsFields = append(standingsFields, &discordgo.MessageEmbedField{
 						Name:   "👊 Jammers",
@@ -2715,7 +2747,7 @@ func main() {
 						Fields: fields,
 					}
 
-					s.InteractionRespond(
+					if err := s.InteractionRespond(
 						i.Interaction,
 						&discordgo.InteractionResponse{
 							Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -2738,7 +2770,9 @@ func main() {
 								Flags: discordgo.MessageFlagsEphemeral,
 							},
 						},
-					)
+					); err != nil {
+						log.Printf("Error sending round check reply: %v", err)
+					}
 					return
 				}
 
@@ -2794,7 +2828,9 @@ func main() {
 							return
 						}
 						if r == os.Getenv("JAMMER_ID") {
-							s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("JAMMER_ID"))
+							if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+								log.Printf("Error removing Jammer role from %v: %v", player.ID, err)
+							}
 						}
 					}
 
@@ -2898,7 +2934,9 @@ func main() {
 					}
 
 					//Add battler role
-					s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("BATTLER_ID"))
+					if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+						log.Printf("Error adding Battler role to %v: %v", player.ID, err)
+					}
 
 					//Respond with an ephemeral message
 					replyEphemeral(s, i, fmt.Sprintf("<@%v> has been signed up as a Battler ⚔️ for this season!\n**Please direct them to use the `/signup decklist` command to provide their decklist before the season starts.**", player.ID))
@@ -2917,7 +2955,9 @@ func main() {
 							return
 						}
 						if r == os.Getenv("BATTLER_ID") {
-							s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("BATTLER_ID"))
+							if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+								log.Printf("Error removing Battler role from %v: %v", player.ID, err)
+							}
 						}
 					}
 
@@ -3020,7 +3060,9 @@ func main() {
 					}
 
 					//Add jammer role
-					s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("JAMMER_ID"))
+					if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+						log.Printf("Error adding Jammer role to %v: %v", player.ID, err)
+					}
 
 					//Respond with an ephemeral message
 					replyEphemeral(s, i, fmt.Sprintf("<@%v> has been signed up as a Jammer 👊 for this season!", player.ID))
@@ -3123,8 +3165,12 @@ func main() {
 					}
 
 					//Remove the current role and add the Past League Player role
-					s.GuildMemberRoleRemove(i.GuildID, player.ID, r)
-					s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("INACTIVE_ID"))
+					if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, r); err != nil {
+						log.Printf("Error removing role %v from %v: %v", r, player.ID, err)
+					}
+					if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("INACTIVE_ID")); err != nil {
+						log.Printf("Error adding inactive role to %v: %v", player.ID, err)
+					}
 
 					//Revise the player's data in season.json
 					//lock the data and unlock once returned/finished
@@ -3143,10 +3189,12 @@ func main() {
 					//Tell the player they have been dropped
 					replyEphemeral(s, i, fmt.Sprintf("<@%v> has been dropped as a %v for the current season.", player.ID, roleName))
 					//Make drop announcement in organizer channel
-					s.ChannelMessageSend(
+					if _, err := s.ChannelMessageSend(
 						os.Getenv("ADMIN_CHNL_ID"),
 						fmt.Sprintf("<@&%v>\n<@%v> has been admin-dropped as a %v for the current season.", os.Getenv("ORGANIZER_ID"), player.ID, roleName),
-					)
+					); err != nil {
+						log.Printf("Error sending admin-drop announcement to admin channel: %v", err)
+					}
 					updateSignupEmbed(s)
 					return
 				}
@@ -3215,7 +3263,7 @@ func main() {
 				replyEphemeral(s, i, fmt.Sprintf("<@%v> has had their league points adjusted to `%v` from `%v`.\nA message will be posted in <#%s>", player.ID, adjustedPoints, originalPoints, os.Getenv("ADMIN_CHNL_ID")))
 
 				//Make post in admin channel
-				s.ChannelMessageSend(
+				if _, err := s.ChannelMessageSend(
 					os.Getenv("ADMIN_CHNL_ID"),
 					fmt.Sprintf("<@&%v>\n<@%v> points adjusted by <@%v>:\n   *`%v` -> `%v` (%v %v)*",
 						os.Getenv("ORGANIZER_ID"),
@@ -3225,7 +3273,9 @@ func main() {
 						adjustedPoints,
 						action,
 						newPoints),
-				)
+				); err != nil {
+					log.Printf("Error sending points adjustment notice to admin channel: %v", err)
+				}
 
 			case "player-info": //Generates player info for a specified player
 
@@ -3339,7 +3389,7 @@ func main() {
 				}
 
 				//Send ephemeral reply
-				s.InteractionRespond(
+				if err := s.InteractionRespond(
 					i.Interaction,
 					&discordgo.InteractionResponse{
 						Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -3350,7 +3400,9 @@ func main() {
 							Flags: discordgo.MessageFlagsEphemeral,
 						},
 					},
-				)
+				); err != nil {
+					log.Printf("Error sending player info reply: %v", err)
+				}
 
 			case "match-edit": //Allows revision of a match's data using its matchID.
 				//collect options data submitted by command
@@ -3616,10 +3668,12 @@ func main() {
 				// DM player
 				channel, err := s.UserChannelCreate(playerID)
 				if err == nil {
-					s.ChannelMessageSend(
+					if _, err := s.ChannelMessageSend(
 						channel.ID,
 						"Your decklist for the current season of the Olympia Canadian Highlander League has been approved. Be on the lookout for the first round pairings in the `#weekly-matches` channel!",
-					)
+					); err != nil {
+						log.Printf("Error sending decklist approval DM: %v", err)
+					}
 				}
 
 				embed.Title = "Decklist Approved ✅"
@@ -3629,10 +3683,12 @@ func main() {
 				// DM player
 				channel, err := s.UserChannelCreate(playerID)
 				if err == nil {
-					s.ChannelMessageSend(
+					if _, err := s.ChannelMessageSend(
 						channel.ID,
 						"Your decklist for the current season of the Olympia Canadian Highlander League has been denied. Please use `/signup decklist` to resubmit, or contact an organizer.",
-					)
+					); err != nil {
+						log.Printf("Error sending decklist denial DM: %v", err)
+					}
 				}
 
 				embed.Title = "Decklist Denied ❌"
@@ -3642,17 +3698,21 @@ func main() {
 			// Update the embed and remove buttons regardless of outcome
 			embeds := []*discordgo.MessageEmbed{embed}
 			components := []discordgo.MessageComponent{}
-			s.ChannelMessageEditComplex(&discordgo.MessageEdit{
+			if _, err := s.ChannelMessageEditComplex(&discordgo.MessageEdit{
 				Channel:    i.ChannelID,
 				ID:         i.Message.ID,
 				Embeds:     &embeds,
 				Components: &components, // clears buttons
-			})
+			}); err != nil {
+				log.Printf("Error clearing buttons on decklist review message: %v", err)
+			}
 
 			// Acknowledge the button click
-			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+			if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
-			})
+			}); err != nil {
+				log.Printf("Error acknowledging decklist review button: %v", err)
+			}
 		case "post_reminder":
 			if i.Message == nil || len(i.Message.Embeds) == 0 {
 				return
@@ -3661,14 +3721,16 @@ func main() {
 			embed := i.Message.Embeds[0]
 			embed.Title = "Unreported Bounty Reminder"
 
-			s.ChannelMessageSendComplex(
+			if _, err := s.ChannelMessageSendComplex(
 				os.Getenv("MATCHES_CHNL_ID"),
 				&discordgo.MessageSend{
 					Content: "**BOUNTY MATCH REMINDER**\n\nThe following bounties have not been reported for the current league round. If the match has already been completed, please use the `/result` command to report the match.",
 					Embeds:  []*discordgo.MessageEmbed{embed},
 				},
-			)
-			s.InteractionRespond(
+			); err != nil {
+				log.Printf("Error posting bounty reminder: %v", err)
+			}
+			if err := s.InteractionRespond(
 				i.Interaction,
 				&discordgo.InteractionResponse{
 					Type: discordgo.InteractionResponseUpdateMessage,
@@ -3677,7 +3739,9 @@ func main() {
 						Flags:   discordgo.MessageFlagsEphemeral,
 					},
 				},
-			)
+			); err != nil {
+				log.Printf("Error replying to reminder button: %v", err)
+			}
 		}
 	})
 
@@ -3690,7 +3754,11 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
-	defer discord.Close()
+	defer func() {
+		if err := discord.Close(); err != nil {
+			log.Println("Error closing Discord session:", err)
+		}
+	}()
 
 	registerCommands(discord)
 
