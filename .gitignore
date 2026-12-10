@@ -34,3 +34,4 @@ go.work.sum
 # build artifacts
 scorekeeper
 site/public
+site/.hugo_build.lock
