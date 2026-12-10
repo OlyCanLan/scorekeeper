@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"log"
-	"os"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -142,7 +141,7 @@ func (b *Bot) handleResult(s *discordgo.Session, i *discordgo.InteractionCreate)
 			msgURL := fmt.Sprintf(
 				"https://discord.com/channels/%s/%s/%s",
 				i.GuildID,
-				os.Getenv("BOUNTY_CHNL_ID"),
+				b.cfg.BountyChannelID,
 				bountyMsgID,
 			)
 			replyEphemeral(s, i, fmt.Sprintf("A bounty match was already submitted for this pairing: `%v`\n ➡️%s", bountyMatchID, msgURL))
@@ -208,7 +207,7 @@ func (b *Bot) handleResult(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 	//Send message in Bounty Board channel
 	msg, errAnnounce := s.ChannelMessageSendEmbed(
-		os.Getenv("BOUNTY_CHNL_ID"),
+		b.cfg.BountyChannelID,
 		embed,
 	)
 	if errAnnounce != nil {

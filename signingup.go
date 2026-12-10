@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	neturl "net/url"
-	"os"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -94,7 +93,7 @@ func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		replyEphemeral(s, i, fmt.Sprintf("You have been dropped as a %v for the current season. Hope to see you again in the future!", roleName))
 		//Make drop announcement in organizer channel
 		if _, err := s.ChannelMessageSend(
-			os.Getenv("ADMIN_CHNL_ID"),
+			b.cfg.AdminChannelID,
 			fmt.Sprintf("<@&%v>\n<@%v> has self-dropped as a %v for the current season.\n**Reason:** *%v*", b.cfg.OrganizerRoleID, i.Member.User.ID, roleName, dropReason),
 		); err != nil {
 			log.Printf("Error sending self-drop announcement to admin channel: %v", err)
@@ -402,7 +401,7 @@ func (b *Bot) handleSignupDecklist(s *discordgo.Session, i *discordgo.Interactio
 
 		//Make error announcement in organizer channel
 		if _, err := s.ChannelMessageSend(
-			os.Getenv("ADMIN_CHNL_ID"),
+			b.cfg.AdminChannelID,
 			fmt.Sprintf("<@&%v> - Bot failed to retrieve <@%v>'s player data for decklist submission.\nThey either incorrectly have the Battler ⚔️ role, or their data has been corrupted.", b.cfg.OrganizerRoleID, i.Member.User.ID),
 		); err != nil {
 			log.Printf("Error sending decklist data failure notice to admin channel: %v", err)
@@ -505,7 +504,7 @@ func (b *Bot) handleSignupDecklist(s *discordgo.Session, i *discordgo.Interactio
 
 	//Send message in Bounty Board channel
 	_, err_post := s.ChannelMessageSendComplex(
-		os.Getenv("ADMIN_CHNL_ID"),
+		b.cfg.AdminChannelID,
 		&discordgo.MessageSend{
 			Content: fmt.Sprintf("<@&%v>", b.cfg.OrganizerRoleID),
 			Embed:   embed,

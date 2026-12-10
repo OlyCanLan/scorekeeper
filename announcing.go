@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"os"
 	"strings"
 	"time"
 
@@ -88,7 +87,7 @@ func (b *Bot) updateSignupEmbed(s *discordgo.Session) {
 
 	embeds := []*discordgo.MessageEmbed{buildSignupEmbed(seasonNum, startDate)}
 	_, err = s.ChannelMessageEditComplex(&discordgo.MessageEdit{
-		Channel: os.Getenv("SEASON_CHNL_ID"),
+		Channel: b.cfg.SeasonChannelID,
 		ID:      msgID,
 		Embeds:  &embeds,
 	})
@@ -221,7 +220,7 @@ func (b *Bot) handlePostReminder(s *discordgo.Session, i *discordgo.InteractionC
 	embed.Title = "Unreported Bounty Reminder"
 
 	if _, err := s.ChannelMessageSendComplex(
-		os.Getenv("MATCHES_CHNL_ID"),
+		b.cfg.MatchesChannelID,
 		&discordgo.MessageSend{
 			Content: "**BOUNTY MATCH REMINDER**\n\nThe following bounties have not been reported for the current league round. If the match has already been completed, please use the `/result` command to report the match.",
 			Embeds:  []*discordgo.MessageEmbed{embed},
@@ -234,7 +233,7 @@ func (b *Bot) handlePostReminder(s *discordgo.Session, i *discordgo.InteractionC
 		&discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseUpdateMessage,
 			Data: &discordgo.InteractionResponseData{
-				Content: fmt.Sprintf("Reminder posted in <#%v>", os.Getenv("MATCHES_CHNL_ID")),
+				Content: fmt.Sprintf("Reminder posted in <#%v>", b.cfg.MatchesChannelID),
 				Flags:   discordgo.MessageFlagsEphemeral,
 			},
 		},
@@ -556,14 +555,14 @@ func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.Interacti
 	}
 
 	//Reply with a hidden message that the league is now open
-	replyEphemeralDeferred(s, i, fmt.Sprintf("Olympia Canlander Season %v is now open!\nAn announcement will be posted in <#%v>", newSeasonNum, os.Getenv("SEASON_CHNL_ID")))
+	replyEphemeralDeferred(s, i, fmt.Sprintf("Olympia Canlander Season %v is now open!\nAn announcement will be posted in <#%v>", newSeasonNum, b.cfg.SeasonChannelID))
 
 	//Make league opening announcement embed msg
 	embed := buildSignupEmbed(newSeasonNum, startDate)
 
 	//Post announcement
 	msg, err_announce := s.ChannelMessageSendComplex(
-		os.Getenv("SEASON_CHNL_ID"),
+		b.cfg.SeasonChannelID,
 		&discordgo.MessageSend{
 			Content: "@everyone",
 			Embeds: []*discordgo.MessageEmbed{

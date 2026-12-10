@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	neturl "net/url"
-	"os"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -445,7 +444,7 @@ func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.Interacti
 		replyEphemeral(s, i, fmt.Sprintf("<@%v> has been dropped as a %v for the current season.", player.ID, roleName))
 		//Make drop announcement in organizer channel
 		if _, err := s.ChannelMessageSend(
-			os.Getenv("ADMIN_CHNL_ID"),
+			b.cfg.AdminChannelID,
 			fmt.Sprintf("<@&%v>\n<@%v> has been admin-dropped as a %v for the current season.", b.cfg.OrganizerRoleID, player.ID, roleName),
 		); err != nil {
 			log.Printf("Error sending admin-drop announcement to admin channel: %v", err)
@@ -519,11 +518,11 @@ func (b *Bot) handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.Interac
 	}
 
 	//Reply to admin
-	replyEphemeral(s, i, fmt.Sprintf("<@%v> has had their league points adjusted to `%v` from `%v`.\nA message will be posted in <#%s>", player.ID, adjustedPoints, originalPoints, os.Getenv("ADMIN_CHNL_ID")))
+	replyEphemeral(s, i, fmt.Sprintf("<@%v> has had their league points adjusted to `%v` from `%v`.\nA message will be posted in <#%s>", player.ID, adjustedPoints, originalPoints, b.cfg.AdminChannelID))
 
 	//Make post in admin channel
 	if _, err := s.ChannelMessageSend(
-		os.Getenv("ADMIN_CHNL_ID"),
+		b.cfg.AdminChannelID,
 		fmt.Sprintf("<@&%v>\n<@%v> points adjusted by <@%v>:\n   *`%v` -> `%v` (%v %v)*",
 			b.cfg.OrganizerRoleID,
 			player.ID,
@@ -774,7 +773,7 @@ func (b *Bot) handleAdminMatchEdit(s *discordgo.Session, i *discordgo.Interactio
 	messageLink := fmt.Sprintf(
 		"https://discord.com/channels/%s/%s/%s",
 		i.GuildID,
-		os.Getenv("BOUNTY_CHNL_ID"),
+		b.cfg.BountyChannelID,
 		msgID,
 	)
 
@@ -798,7 +797,7 @@ func (b *Bot) handleAdminMatchEdit(s *discordgo.Session, i *discordgo.Interactio
 	_, err_edit := s.ChannelMessageEditComplex(
 		&discordgo.MessageEdit{
 			ID:      msgID,
-			Channel: os.Getenv("BOUNTY_CHNL_ID"),
+			Channel: b.cfg.BountyChannelID,
 			Embeds:  &[]*discordgo.MessageEmbed{embed},
 		},
 	)
@@ -854,7 +853,7 @@ func (b *Bot) handleAdminMatchDelete(s *discordgo.Session, i *discordgo.Interact
 	messageLink := fmt.Sprintf(
 		"https://discord.com/channels/%s/%s/%s",
 		i.GuildID,
-		os.Getenv("BOUNTY_CHNL_ID"),
+		b.cfg.BountyChannelID,
 		msgID,
 	)
 
@@ -872,7 +871,7 @@ func (b *Bot) handleAdminMatchDelete(s *discordgo.Session, i *discordgo.Interact
 	_, err_edit := s.ChannelMessageEditComplex(
 		&discordgo.MessageEdit{
 			ID:      msgID,
-			Channel: os.Getenv("BOUNTY_CHNL_ID"),
+			Channel: b.cfg.BountyChannelID,
 			Embeds:  &[]*discordgo.MessageEmbed{embed},
 		},
 	)
