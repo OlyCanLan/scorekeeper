@@ -161,7 +161,7 @@ func savePlayers() error  { return saveFiles(playersFile) }
 func saveMatches() error  { return saveFiles(matchesFile) }
 func saveSeason() error   { return saveFiles(seasonFile) }
 
-// saveFiles writes the given files to dataDir.
+// saveFiles writes the given files to dataDir as one all-or-nothing unit.
 func saveFiles(files ...dataFile) error {
 	return saveFilesIn(dataDir, files...)
 }

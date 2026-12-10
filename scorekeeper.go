@@ -58,6 +58,13 @@ func main() {
 		log.Println("Discord sucessfully connected.")
 	}
 
+	// finish or discard any save that was interrupted by a crash, before
+	// the data files are read
+	err = recoverPendingSave(dataDir)
+	if err != nil {
+		log.Fatalln("Error recovering from interrupted save:", err)
+	}
+
 	err = loadAllData()
 	if err != nil {
 		log.Fatalln("Error loading bot data:", err)
