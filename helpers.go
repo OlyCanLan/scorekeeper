@@ -1,11 +1,15 @@
 package main
 
-import "github.com/bwmarrin/discordgo"
+import (
+	"log"
+
+	"github.com/bwmarrin/discordgo"
+)
 
 // Ephemeral reply function.
 // Cleans up the code quite a bit. Does not handle embeds. ALWAYS ephemeral
 func replyEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
-	s.InteractionRespond(
+	if err := s.InteractionRespond(
 		i.Interaction,
 		&discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -14,19 +18,23 @@ func replyEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, messag
 				Flags:   discordgo.MessageFlagsEphemeral,
 			},
 		},
-	)
+	); err != nil {
+		log.Printf("Error sending ephemeral reply: %v", err)
+	}
 }
 
 // Like replyEphemeral, but for use after the interaction has already been
 // deferred with InteractionResponseDeferredChannelMessageWithSource.
 // Edits the deferred response instead of sending an initial one.
 func replyEphemeralDeferred(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
-	s.InteractionResponseEdit(
+	if _, err := s.InteractionResponseEdit(
 		i.Interaction,
 		&discordgo.WebhookEdit{
 			Content: &message,
 		},
-	)
+	); err != nil {
+		log.Printf("Error editing deferred reply: %v", err)
+	}
 }
 
 // function for role check for slash commands.

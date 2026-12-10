@@ -281,7 +281,7 @@ CreatePairings:
 	}
 
 	//send ephemeral reply
-	s.InteractionRespond(
+	if err := s.InteractionRespond(
 		i.Interaction,
 		&discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -293,7 +293,9 @@ CreatePairings:
 				Flags: discordgo.MessageFlagsEphemeral,
 			},
 		},
-	)
+	); err != nil {
+		log.Printf("Error sending round pairings review reply: %v", err)
+	}
 }
 
 // handleRoundPost handles /round post.
@@ -529,7 +531,7 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			Fields: fields,
 		}
 
-		s.InteractionRespond(
+		if err := s.InteractionRespond(
 			i.Interaction,
 			&discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -552,7 +554,9 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 					Flags: discordgo.MessageFlagsEphemeral,
 				},
 			},
-		)
+		); err != nil {
+			log.Printf("Error sending round close failure reply: %v", err)
+		}
 		botData.Mutex.Unlock()
 		return
 	}
@@ -761,7 +765,7 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		for _, p := range recordGroups[record] {
 			totalWins := p.Wins + p.Wins_nonbounty
 			totalLosses := p.Losses + p.Losses_nonbounty
-			sb.WriteString(fmt.Sprintf("<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, totalWins, totalLosses))
+			fmt.Fprintf(&sb, "<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, totalWins, totalLosses)
 		}
 
 		standingsFields = append(standingsFields, &discordgo.MessageEmbedField{
@@ -775,7 +779,7 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	if len(jammers) > 0 {
 		var jb strings.Builder
 		for _, p := range jammers {
-			jb.WriteString(fmt.Sprintf("<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, p.Wins_nonbounty, p.Losses_nonbounty))
+			fmt.Fprintf(&jb, "<@%s> | %d pts | (%v-%v)\n", p.ID, p.Points, p.Wins_nonbounty, p.Losses_nonbounty)
 		}
 		standingsFields = append(standingsFields, &discordgo.MessageEmbedField{
 			Name:   "👊 Jammers",
@@ -889,7 +893,7 @@ func handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			Fields: fields,
 		}
 
-		s.InteractionRespond(
+		if err := s.InteractionRespond(
 			i.Interaction,
 			&discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -912,7 +916,9 @@ func handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
 					Flags: discordgo.MessageFlagsEphemeral,
 				},
 			},
-		)
+		); err != nil {
+			log.Printf("Error sending round check reply: %v", err)
+		}
 		return
 	}
 

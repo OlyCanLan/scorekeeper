@@ -122,7 +122,11 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
-	defer discord.Close()
+	defer func() {
+		if err := discord.Close(); err != nil {
+			log.Println("Error closing Discord session:", err)
+		}
+	}()
 
 	registerCommands(discord)
 

@@ -164,10 +164,12 @@ func handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) 
 		// DM player
 		channel, err := s.UserChannelCreate(playerID)
 		if err == nil {
-			s.ChannelMessageSend(
+			if _, err := s.ChannelMessageSend(
 				channel.ID,
 				"Your decklist for the current season of the Olympia Canadian Highlander League has been approved. Be on the lookout for the first round pairings in the `#weekly-matches` channel!",
-			)
+			); err != nil {
+				log.Printf("Error sending decklist approval DM: %v", err)
+			}
 		}
 
 		embed.Title = "Decklist Approved ✅"
@@ -177,10 +179,12 @@ func handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) 
 		// DM player
 		channel, err := s.UserChannelCreate(playerID)
 		if err == nil {
-			s.ChannelMessageSend(
+			if _, err := s.ChannelMessageSend(
 				channel.ID,
 				"Your decklist for the current season of the Olympia Canadian Highlander League has been denied. Please use `/signup decklist` to resubmit, or contact an organizer.",
-			)
+			); err != nil {
+				log.Printf("Error sending decklist denial DM: %v", err)
+			}
 		}
 
 		embed.Title = "Decklist Denied ❌"
@@ -190,17 +194,21 @@ func handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	// Update the embed and remove buttons regardless of outcome
 	embeds := []*discordgo.MessageEmbed{embed}
 	components := []discordgo.MessageComponent{}
-	s.ChannelMessageEditComplex(&discordgo.MessageEdit{
+	if _, err := s.ChannelMessageEditComplex(&discordgo.MessageEdit{
 		Channel:    i.ChannelID,
 		ID:         i.Message.ID,
 		Embeds:     &embeds,
 		Components: &components, // clears buttons
-	})
+	}); err != nil {
+		log.Printf("Error clearing buttons on decklist review message: %v", err)
+	}
 
 	// Acknowledge the button click
-	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+	if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredMessageUpdate,
-	})
+	}); err != nil {
+		log.Printf("Error acknowledging decklist review button: %v", err)
+	}
 }
 
 // handlePostReminder handles the button that posts an unreported-bounty reminder.
@@ -212,14 +220,16 @@ func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	embed := i.Message.Embeds[0]
 	embed.Title = "Unreported Bounty Reminder"
 
-	s.ChannelMessageSendComplex(
+	if _, err := s.ChannelMessageSendComplex(
 		os.Getenv("MATCHES_CHNL_ID"),
 		&discordgo.MessageSend{
 			Content: "**BOUNTY MATCH REMINDER**\n\nThe following bounties have not been reported for the current league round. If the match has already been completed, please use the `/result` command to report the match.",
 			Embeds:  []*discordgo.MessageEmbed{embed},
 		},
-	)
-	s.InteractionRespond(
+	); err != nil {
+		log.Printf("Error posting bounty reminder: %v", err)
+	}
+	if err := s.InteractionRespond(
 		i.Interaction,
 		&discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseUpdateMessage,
@@ -228,7 +238,9 @@ func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 				Flags:   discordgo.MessageFlagsEphemeral,
 			},
 		},
-	)
+	); err != nil {
+		log.Printf("Error replying to reminder button: %v", err)
+	}
 }
 
 // handleLeagueOpenSignups handles /league open-signups.
@@ -325,12 +337,14 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 	// member's roles and can take well over Discord's 3-second response
 	// window, so we defer first and edit the response once done.
 
-	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+	if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 		Data: &discordgo.InteractionResponseData{
 			Flags: discordgo.MessageFlagsEphemeral,
 		},
-	})
+	}); err != nil {
+		log.Printf("Error deferring reply: %v", err)
+	}
 
 	//Read metadata for if league signups are open
 	botData.Mutex.Lock()
@@ -512,11 +526,13 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 		if memberHasRole(member, []string{
 			os.Getenv("BATTLER_ID"),
 		}) {
-			s.GuildMemberRoleRemove(
+			if err := s.GuildMemberRoleRemove(
 				i.GuildID,
 				member.User.ID,
 				os.Getenv("BATTLER_ID"),
-			)
+			); err != nil {
+				log.Printf("Error removing Battler role from %v: %v", member.User.ID, err)
+			}
 			hadRole = true
 		}
 
@@ -524,11 +540,13 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 		if memberHasRole(member, []string{
 			os.Getenv("JAMMER_ID"),
 		}) {
-			s.GuildMemberRoleRemove(
+			if err := s.GuildMemberRoleRemove(
 				i.GuildID,
 				member.User.ID,
 				os.Getenv("JAMMER_ID"),
-			)
+			); err != nil {
+				log.Printf("Error removing Jammer role from %v: %v", member.User.ID, err)
+			}
 			hadRole = true
 		}
 
@@ -537,11 +555,13 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 			if !memberHasRole(member, []string{
 				os.Getenv("INACTIVE_ID"),
 			}) {
-				s.GuildMemberRoleAdd(
+				if err := s.GuildMemberRoleAdd(
 					i.GuildID,
 					member.User.ID,
 					os.Getenv("INACTIVE_ID"),
-				)
+				); err != nil {
+					log.Printf("Error adding inactive role to %v: %v", member.User.ID, err)
+				}
 			}
 		}
 	}

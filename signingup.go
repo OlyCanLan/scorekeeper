@@ -67,8 +67,12 @@ func handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		}
 
 		//Remove the current role and add the Past League Player role
-		s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, r)
-		s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("INACTIVE_ID"))
+		if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, r); err != nil {
+			log.Printf("Error removing role %v from %v: %v", r, i.Member.User.ID, err)
+		}
+		if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("INACTIVE_ID")); err != nil {
+			log.Printf("Error adding inactive role to %v: %v", i.Member.User.ID, err)
+		}
 
 		//Revise the player's data in season.json
 		//lock the data and unlock once returned/finished
@@ -89,10 +93,12 @@ func handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		//Tell the player they have been dropped
 		replyEphemeral(s, i, fmt.Sprintf("You have been dropped as a %v for the current season. Hope to see you again in the future!", roleName))
 		//Make drop announcement in organizer channel
-		s.ChannelMessageSend(
+		if _, err := s.ChannelMessageSend(
 			os.Getenv("ADMIN_CHNL_ID"),
 			fmt.Sprintf("<@&%v>\n<@%v> has self-dropped as a %v for the current season.\n**Reason:** *%v*", os.Getenv("ORGANIZER_ID"), i.Member.User.ID, roleName, dropReason),
-		)
+		); err != nil {
+			log.Printf("Error sending self-drop announcement to admin channel: %v", err)
+		}
 		updateSignupEmbed(s)
 
 		return
@@ -121,7 +127,9 @@ func handleSignupBattler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			return
 		}
 		if r == os.Getenv("JAMMER_ID") {
-			s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID"))
+			if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID")); err != nil {
+				log.Printf("Error removing Jammer role from %v: %v", i.Member.User.ID, err)
+			}
 		}
 	}
 
@@ -233,7 +241,9 @@ func handleSignupBattler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	}
 
 	//Add battler role
-	s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID"))
+	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID")); err != nil {
+		log.Printf("Error adding Battler role to %v: %v", i.Member.User.ID, err)
+	}
 	updateSignupEmbed(s)
 	//Respond with an ephemeral message
 	replyEphemeral(s, i, "Thanks for signing up as a Battler ⚔️ for this season!\n**Please use the `/signup decklist` command to provide your decklist before the season starts.**")
@@ -253,7 +263,9 @@ func handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			return
 		}
 		if r == os.Getenv("BATTLER_ID") {
-			s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID"))
+			if err := s.GuildMemberRoleRemove(i.GuildID, i.Member.User.ID, os.Getenv("BATTLER_ID")); err != nil {
+				log.Printf("Error removing Battler role from %v: %v", i.Member.User.ID, err)
+			}
 		}
 	}
 
@@ -364,7 +376,9 @@ func handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	}
 
 	//Add jammer role
-	s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID"))
+	if err := s.GuildMemberRoleAdd(i.GuildID, i.Member.User.ID, os.Getenv("JAMMER_ID")); err != nil {
+		log.Printf("Error adding Jammer role to %v: %v", i.Member.User.ID, err)
+	}
 	updateSignupEmbed(s)
 	//Respond with an ephemeral message
 	replyEphemeral(s, i, "Thanks for signing up as a Jammer 👊 for this season!")
@@ -395,10 +409,12 @@ func handleSignupDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) 
 		replyEphemeral(s, i, fmt.Sprintf("No seasonal player data found for <@%v>. An organizer will correct the issue shortly", i.Member.User.ID))
 
 		//Make error announcement in organizer channel
-		s.ChannelMessageSend(
+		if _, err := s.ChannelMessageSend(
 			os.Getenv("ADMIN_CHNL_ID"),
 			fmt.Sprintf("<@&%v> - Bot failed to retrieve <@%v>'s player data for decklist submission.\nThey either incorrectly have the Battler ⚔️ role, or their data has been corrupted.", os.Getenv("ORGANIZER_ID"), i.Member.User.ID),
-		)
+		); err != nil {
+			log.Printf("Error sending decklist data failure notice to admin channel: %v", err)
+		}
 		botData.Mutex.Unlock()
 		return
 	}
@@ -523,5 +539,4 @@ func handleSignupDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) 
 		log.Printf("Error sending message in admin channel: %v", err_post)
 		return
 	}
-	return
 }

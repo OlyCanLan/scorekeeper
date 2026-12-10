@@ -85,7 +85,9 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 				return
 			}
 			if r == os.Getenv("JAMMER_ID") {
-				s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("JAMMER_ID"))
+				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+					log.Printf("Error removing Jammer role from %v: %v", player.ID, err)
+				}
 			}
 		}
 
@@ -189,7 +191,9 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 		}
 
 		//Add battler role
-		s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("BATTLER_ID"))
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+			log.Printf("Error adding Battler role to %v: %v", player.ID, err)
+		}
 
 		//Respond with an ephemeral message
 		replyEphemeral(s, i, fmt.Sprintf("<@%v> has been signed up as a Battler ⚔️ for this season!\n**Please direct them to use the `/signup decklist` command to provide their decklist before the season starts.**", player.ID))
@@ -208,7 +212,9 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 				return
 			}
 			if r == os.Getenv("BATTLER_ID") {
-				s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("BATTLER_ID"))
+				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+					log.Printf("Error removing Battler role from %v: %v", player.ID, err)
+				}
 			}
 		}
 
@@ -311,7 +317,9 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 		}
 
 		//Add jammer role
-		s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("JAMMER_ID"))
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+			log.Printf("Error adding Jammer role to %v: %v", player.ID, err)
+		}
 
 		//Respond with an ephemeral message
 		replyEphemeral(s, i, fmt.Sprintf("<@%v> has been signed up as a Jammer 👊 for this season!", player.ID))
@@ -420,8 +428,12 @@ func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate)
 		}
 
 		//Remove the current role and add the Past League Player role
-		s.GuildMemberRoleRemove(i.GuildID, player.ID, r)
-		s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("INACTIVE_ID"))
+		if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, r); err != nil {
+			log.Printf("Error removing role %v from %v: %v", r, player.ID, err)
+		}
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("INACTIVE_ID")); err != nil {
+			log.Printf("Error adding inactive role to %v: %v", player.ID, err)
+		}
 
 		//Revise the player's data in season.json
 		//lock the data and unlock once returned/finished
@@ -440,10 +452,12 @@ func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate)
 		//Tell the player they have been dropped
 		replyEphemeral(s, i, fmt.Sprintf("<@%v> has been dropped as a %v for the current season.", player.ID, roleName))
 		//Make drop announcement in organizer channel
-		s.ChannelMessageSend(
+		if _, err := s.ChannelMessageSend(
 			os.Getenv("ADMIN_CHNL_ID"),
 			fmt.Sprintf("<@&%v>\n<@%v> has been admin-dropped as a %v for the current season.", os.Getenv("ORGANIZER_ID"), player.ID, roleName),
-		)
+		); err != nil {
+			log.Printf("Error sending admin-drop announcement to admin channel: %v", err)
+		}
 		updateSignupEmbed(s)
 		return
 	}
@@ -516,7 +530,7 @@ func handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreat
 	replyEphemeral(s, i, fmt.Sprintf("<@%v> has had their league points adjusted to `%v` from `%v`.\nA message will be posted in <#%s>", player.ID, adjustedPoints, originalPoints, os.Getenv("ADMIN_CHNL_ID")))
 
 	//Make post in admin channel
-	s.ChannelMessageSend(
+	if _, err := s.ChannelMessageSend(
 		os.Getenv("ADMIN_CHNL_ID"),
 		fmt.Sprintf("<@&%v>\n<@%v> points adjusted by <@%v>:\n   *`%v` -> `%v` (%v %v)*",
 			os.Getenv("ORGANIZER_ID"),
@@ -526,7 +540,9 @@ func handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreat
 			adjustedPoints,
 			action,
 			newPoints),
-	)
+	); err != nil {
+		log.Printf("Error sending points adjustment notice to admin channel: %v", err)
+	}
 }
 
 // handleAdminPlayerInfo handles /admin player-info.
@@ -643,7 +659,7 @@ func handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate)
 	}
 
 	//Send ephemeral reply
-	s.InteractionRespond(
+	if err := s.InteractionRespond(
 		i.Interaction,
 		&discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
@@ -654,7 +670,9 @@ func handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate)
 				Flags: discordgo.MessageFlagsEphemeral,
 			},
 		},
-	)
+	); err != nil {
+		log.Printf("Error sending player info reply: %v", err)
+	}
 }
 
 // handleAdminMatchEdit handles /admin match-edit.
