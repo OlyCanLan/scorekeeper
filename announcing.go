@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"os"
 	"strings"
 	"time"
 
@@ -69,7 +68,7 @@ func buildSignupEmbed(seasonNum float64, startDate time.Time) *discordgo.Message
 // Re-renders the signup embed and edits the live announcement message in
 // place. No-ops quietly if no season-open message has been recorded yet
 // (e.g. signups aren't open, or it's an old season from before this existed).
-func updateSignupEmbed(s *discordgo.Session) {
+func (b *Bot) updateSignupEmbed(s *discordgo.Session) {
 	botData.Mutex.Lock()
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
 	msgID, ok := metaData["signup_message_id"].(string)
@@ -88,7 +87,7 @@ func updateSignupEmbed(s *discordgo.Session) {
 
 	embeds := []*discordgo.MessageEmbed{buildSignupEmbed(seasonNum, startDate)}
 	_, err = s.ChannelMessageEditComplex(&discordgo.MessageEdit{
-		Channel: os.Getenv("SEASON_CHNL_ID"),
+		Channel: b.cfg.SeasonChannelID,
 		ID:      msgID,
 		Embeds:  &embeds,
 	})
@@ -98,12 +97,12 @@ func updateSignupEmbed(s *discordgo.Session) {
 }
 
 // handleLeague handles the /league slash command and its subcommands.
-func handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
 	allowedRoles := []string{
-		os.Getenv("ORGANIZER_ID"),
+		b.cfg.OrganizerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -113,19 +112,19 @@ func handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	switch sub {
 	case "open-signups":
-		handleLeagueOpenSignups(s, i)
+		b.handleLeagueOpenSignups(s, i)
 
 	case "close-signups":
-		handleLeagueCloseSignups(s, i)
+		b.handleLeagueCloseSignups(s, i)
 
 	case "new-season":
-		handleLeagueNewSeason(s, i)
+		b.handleLeagueNewSeason(s, i)
 
 	}
 }
 
 // handleDecklistReview handles the approve/reject buttons on a decklist review message.
-func handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	// Retrieve message data
 	msg, err := s.ChannelMessage(i.ChannelID, i.Message.ID)
 	if err != nil {
@@ -212,7 +211,7 @@ func handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) 
 }
 
 // handlePostReminder handles the button that posts an unreported-bounty reminder.
-func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	if i.Message == nil || len(i.Message.Embeds) == 0 {
 		return
 	}
@@ -221,7 +220,7 @@ func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	embed.Title = "Unreported Bounty Reminder"
 
 	if _, err := s.ChannelMessageSendComplex(
-		os.Getenv("MATCHES_CHNL_ID"),
+		b.cfg.MatchesChannelID,
 		&discordgo.MessageSend{
 			Content: "**BOUNTY MATCH REMINDER**\n\nThe following bounties have not been reported for the current league round. If the match has already been completed, please use the `/result` command to report the match.",
 			Embeds:  []*discordgo.MessageEmbed{embed},
@@ -234,7 +233,7 @@ func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		&discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseUpdateMessage,
 			Data: &discordgo.InteractionResponseData{
-				Content: fmt.Sprintf("Reminder posted in <#%v>", os.Getenv("MATCHES_CHNL_ID")),
+				Content: fmt.Sprintf("Reminder posted in <#%v>", b.cfg.MatchesChannelID),
 				Flags:   discordgo.MessageFlagsEphemeral,
 			},
 		},
@@ -244,7 +243,7 @@ func handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
 }
 
 // handleLeagueOpenSignups handles /league open-signups.
-func handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Read metadata for if league signups are open
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
@@ -275,7 +274,7 @@ func handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.InteractionCreat
 }
 
 // handleLeagueCloseSignups handles /league close-signups.
-func handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//Read metadata for if league signups are open
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
 	signupStatus := metaData["signups"].(bool)
@@ -332,7 +331,7 @@ func handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.InteractionCrea
 }
 
 // handleLeagueNewSeason handles /league new-season.
-func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	// Acknowledge immediately. This command fetches/updates every guild
 	// member's roles and can take well over Discord's 3-second response
 	// window, so we defer first and edit the response once done.
@@ -513,12 +512,12 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 		//Clear battler
 		if memberHasRole(member, []string{
-			os.Getenv("BATTLER_ID"),
+			b.cfg.BattlerRoleID,
 		}) {
 			if err := s.GuildMemberRoleRemove(
 				i.GuildID,
 				member.User.ID,
-				os.Getenv("BATTLER_ID"),
+				b.cfg.BattlerRoleID,
 			); err != nil {
 				log.Printf("Error removing Battler role from %v: %v", member.User.ID, err)
 			}
@@ -527,12 +526,12 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 		//Clear jammer
 		if memberHasRole(member, []string{
-			os.Getenv("JAMMER_ID"),
+			b.cfg.JammerRoleID,
 		}) {
 			if err := s.GuildMemberRoleRemove(
 				i.GuildID,
 				member.User.ID,
-				os.Getenv("JAMMER_ID"),
+				b.cfg.JammerRoleID,
 			); err != nil {
 				log.Printf("Error removing Jammer role from %v: %v", member.User.ID, err)
 			}
@@ -542,12 +541,12 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 		//If they had either role, and they dont have the previous league player role, add that role.
 		if hadRole {
 			if !memberHasRole(member, []string{
-				os.Getenv("INACTIVE_ID"),
+				b.cfg.InactiveRoleID,
 			}) {
 				if err := s.GuildMemberRoleAdd(
 					i.GuildID,
 					member.User.ID,
-					os.Getenv("INACTIVE_ID"),
+					b.cfg.InactiveRoleID,
 				); err != nil {
 					log.Printf("Error adding inactive role to %v: %v", member.User.ID, err)
 				}
@@ -556,14 +555,14 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 	}
 
 	//Reply with a hidden message that the league is now open
-	replyEphemeralDeferred(s, i, fmt.Sprintf("Olympia Canlander Season %v is now open!\nAn announcement will be posted in <#%v>", newSeasonNum, os.Getenv("SEASON_CHNL_ID")))
+	replyEphemeralDeferred(s, i, fmt.Sprintf("Olympia Canlander Season %v is now open!\nAn announcement will be posted in <#%v>", newSeasonNum, b.cfg.SeasonChannelID))
 
 	//Make league opening announcement embed msg
 	embed := buildSignupEmbed(newSeasonNum, startDate)
 
 	//Post announcement
 	msg, err_announce := s.ChannelMessageSendComplex(
-		os.Getenv("SEASON_CHNL_ID"),
+		b.cfg.SeasonChannelID,
 		&discordgo.MessageSend{
 			Content: "@everyone",
 			Embeds: []*discordgo.MessageEmbed{

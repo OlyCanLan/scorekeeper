@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	neturl "net/url"
-	"os"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -12,12 +11,12 @@ import (
 
 // handleAdmin handles the /admin slash command and its subcommands.
 // Admin commands. Edit player data and match data
-func handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
 	allowedRoles := []string{
-		os.Getenv("ORGANIZER_ID"),
+		b.cfg.OrganizerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -27,31 +26,31 @@ func handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	switch sub {
 	case "player-signup": //Admin version of signup for selected player
-		handleAdminPlayerSignup(s, i)
+		b.handleAdminPlayerSignup(s, i)
 
 	case "player-decklist": //Admin verion of decklist submission.
-		handleAdminPlayerDecklist(s, i)
+		b.handleAdminPlayerDecklist(s, i)
 
 	case "player-drop": //Admin version of drop for selected player
-		handleAdminPlayerDrop(s, i)
+		b.handleAdminPlayerDrop(s, i)
 
 	case "player-points": //Manually modifies points of a specified player
-		handleAdminPlayerPoints(s, i)
+		b.handleAdminPlayerPoints(s, i)
 
 	case "player-info": //Generates player info for a specified player
-		handleAdminPlayerInfo(s, i)
+		b.handleAdminPlayerInfo(s, i)
 
 	case "match-edit": //Allows revision of a match's data using its matchID.
-		handleAdminMatchEdit(s, i)
+		b.handleAdminMatchEdit(s, i)
 
 	case "match-delete": //Removes a match from the matches data using its matchID.
-		handleAdminMatchDelete(s, i)
+		b.handleAdminMatchDelete(s, i)
 	}
 }
 
 // handleAdminPlayerSignup handles /admin player-signup.
 // Admin version of signup for selected player
-func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -79,13 +78,13 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 
 		//check current roles. If already a battler, let them know they are signed up. If they are a jammer, remove the jammer role
 		for _, r := range guildMember.Roles {
-			if r == os.Getenv("BATTLER_ID") {
+			if r == b.cfg.BattlerRoleID {
 				//Already signed up!
 				replyEphemeral(s, i, fmt.Sprintf("<@%v> is already signed up as a Battler ⚔️ for this season.", player.ID))
 				return
 			}
-			if r == os.Getenv("JAMMER_ID") {
-				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+			if r == b.cfg.JammerRoleID {
+				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, b.cfg.JammerRoleID); err != nil {
 					log.Printf("Error removing Jammer role from %v: %v", player.ID, err)
 				}
 			}
@@ -187,7 +186,7 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 		}
 
 		//Add battler role
-		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, b.cfg.BattlerRoleID); err != nil {
 			log.Printf("Error adding Battler role to %v: %v", player.ID, err)
 		}
 
@@ -202,13 +201,13 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 		//check current roles. If already a jammer, let them know they are signed up. If they are a battler, remove the battler role
 
 		for _, r := range guildMember.Roles {
-			if r == os.Getenv("JAMMER_ID") {
+			if r == b.cfg.JammerRoleID {
 				//Already signed up!
 				replyEphemeral(s, i, fmt.Sprintf("<@%v> is already signed up as a Jammer 👊 for this season.", player.ID))
 				return
 			}
-			if r == os.Getenv("BATTLER_ID") {
-				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, os.Getenv("BATTLER_ID")); err != nil {
+			if r == b.cfg.BattlerRoleID {
+				if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, b.cfg.BattlerRoleID); err != nil {
 					log.Printf("Error removing Battler role from %v: %v", player.ID, err)
 				}
 			}
@@ -309,7 +308,7 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 		}
 
 		//Add jammer role
-		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("JAMMER_ID")); err != nil {
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, b.cfg.JammerRoleID); err != nil {
 			log.Printf("Error adding Jammer role to %v: %v", player.ID, err)
 		}
 
@@ -320,7 +319,7 @@ func handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreat
 
 // handleAdminPlayerDecklist handles /admin player-decklist.
 // Admin verion of decklist submission.
-func handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -380,7 +379,7 @@ func handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.InteractionCre
 
 // handleAdminPlayerDrop handles /admin player-drop.
 // Admin version of drop for selected player
-func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -393,8 +392,8 @@ func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 	//check if user is currently signed up
 	allowedRoles := []string{
-		os.Getenv("BATTLER_ID"),
-		os.Getenv("JAMMER_ID"),
+		b.cfg.BattlerRoleID,
+		b.cfg.JammerRoleID,
 	}
 
 	// if they dont have the role, reply and return
@@ -406,11 +405,11 @@ func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate)
 	for _, r := range guildMember.Roles {
 		roleName := ""
 
-		if r == os.Getenv("BATTLER_ID") {
+		if r == b.cfg.BattlerRoleID {
 			roleName = "Battler ⚔️"
 		}
 
-		if r == os.Getenv("JAMMER_ID") {
+		if r == b.cfg.JammerRoleID {
 			roleName = "Jammer 👊"
 		}
 
@@ -423,7 +422,7 @@ func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate)
 		if err := s.GuildMemberRoleRemove(i.GuildID, player.ID, r); err != nil {
 			log.Printf("Error removing role %v from %v: %v", r, player.ID, err)
 		}
-		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, os.Getenv("INACTIVE_ID")); err != nil {
+		if err := s.GuildMemberRoleAdd(i.GuildID, player.ID, b.cfg.InactiveRoleID); err != nil {
 			log.Printf("Error adding inactive role to %v: %v", player.ID, err)
 		}
 
@@ -445,19 +444,19 @@ func handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate)
 		replyEphemeral(s, i, fmt.Sprintf("<@%v> has been dropped as a %v for the current season.", player.ID, roleName))
 		//Make drop announcement in organizer channel
 		if _, err := s.ChannelMessageSend(
-			os.Getenv("ADMIN_CHNL_ID"),
-			fmt.Sprintf("<@&%v>\n<@%v> has been admin-dropped as a %v for the current season.", os.Getenv("ORGANIZER_ID"), player.ID, roleName),
+			b.cfg.AdminChannelID,
+			fmt.Sprintf("<@&%v>\n<@%v> has been admin-dropped as a %v for the current season.", b.cfg.OrganizerRoleID, player.ID, roleName),
 		); err != nil {
 			log.Printf("Error sending admin-drop announcement to admin channel: %v", err)
 		}
-		updateSignupEmbed(s)
+		b.updateSignupEmbed(s)
 		return
 	}
 }
 
 // handleAdminPlayerPoints handles /admin player-points.
 // Manually modifies points of a specified player
-func handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -519,13 +518,13 @@ func handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreat
 	}
 
 	//Reply to admin
-	replyEphemeral(s, i, fmt.Sprintf("<@%v> has had their league points adjusted to `%v` from `%v`.\nA message will be posted in <#%s>", player.ID, adjustedPoints, originalPoints, os.Getenv("ADMIN_CHNL_ID")))
+	replyEphemeral(s, i, fmt.Sprintf("<@%v> has had their league points adjusted to `%v` from `%v`.\nA message will be posted in <#%s>", player.ID, adjustedPoints, originalPoints, b.cfg.AdminChannelID))
 
 	//Make post in admin channel
 	if _, err := s.ChannelMessageSend(
-		os.Getenv("ADMIN_CHNL_ID"),
+		b.cfg.AdminChannelID,
 		fmt.Sprintf("<@&%v>\n<@%v> points adjusted by <@%v>:\n   *`%v` -> `%v` (%v %v)*",
-			os.Getenv("ORGANIZER_ID"),
+			b.cfg.OrganizerRoleID,
 			player.ID,
 			i.Member.User.ID,
 			originalPoints,
@@ -539,7 +538,7 @@ func handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreat
 
 // handleAdminPlayerInfo handles /admin player-info.
 // Generates player info for a specified player
-func handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
@@ -669,7 +668,7 @@ func handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate)
 
 // handleAdminMatchEdit handles /admin match-edit.
 // Allows revision of a match's data using its matchID.
-func handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//collect options data submitted by command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
@@ -774,7 +773,7 @@ func handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	messageLink := fmt.Sprintf(
 		"https://discord.com/channels/%s/%s/%s",
 		i.GuildID,
-		os.Getenv("BOUNTY_CHNL_ID"),
+		b.cfg.BountyChannelID,
 		msgID,
 	)
 
@@ -798,7 +797,7 @@ func handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	_, err_edit := s.ChannelMessageEditComplex(
 		&discordgo.MessageEdit{
 			ID:      msgID,
-			Channel: os.Getenv("BOUNTY_CHNL_ID"),
+			Channel: b.cfg.BountyChannelID,
 			Embeds:  &[]*discordgo.MessageEmbed{embed},
 		},
 	)
@@ -814,7 +813,7 @@ func handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) 
 
 // handleAdminMatchDelete handles /admin match-delete.
 // Removes a match from the matches data using its matchID.
-func handleAdminMatchDelete(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminMatchDelete(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//collect options data submitted by command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
@@ -854,7 +853,7 @@ func handleAdminMatchDelete(s *discordgo.Session, i *discordgo.InteractionCreate
 	messageLink := fmt.Sprintf(
 		"https://discord.com/channels/%s/%s/%s",
 		i.GuildID,
-		os.Getenv("BOUNTY_CHNL_ID"),
+		b.cfg.BountyChannelID,
 		msgID,
 	)
 
@@ -872,7 +871,7 @@ func handleAdminMatchDelete(s *discordgo.Session, i *discordgo.InteractionCreate
 	_, err_edit := s.ChannelMessageEditComplex(
 		&discordgo.MessageEdit{
 			ID:      msgID,
-			Channel: os.Getenv("BOUNTY_CHNL_ID"),
+			Channel: b.cfg.BountyChannelID,
 			Embeds:  &[]*discordgo.MessageEmbed{embed},
 		},
 	)

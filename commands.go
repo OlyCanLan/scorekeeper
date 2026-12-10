@@ -2,10 +2,8 @@ package main
 
 import (
 	"log"
-	"os"
 
 	"github.com/bwmarrin/discordgo"
-	"github.com/joho/godotenv"
 )
 
 // slash command global variable
@@ -359,17 +357,11 @@ var commands = []*discordgo.ApplicationCommand{
 }
 
 // function to register slash commands, done as essentially last step.
-func registerCommands(s *discordgo.Session) {
-
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatalln("Error loading environment variables:", err)
-	}
-
+func (b *Bot) registerCommands(s *discordgo.Session) {
 	for _, cmd := range commands {
 		_, err := s.ApplicationCommandCreate(
 			s.State.User.ID,
-			os.Getenv("GUILD_ID"), // <- empty to create a global command (GPT)
+			b.cfg.GuildID, // <- empty to create a global command (GPT)
 			cmd,
 		)
 

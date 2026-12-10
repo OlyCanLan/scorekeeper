@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"math/rand/v2"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,12 +13,12 @@ import (
 )
 
 // handleRound handles the /round slash command and its subcommands.
-func handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
 	allowedRoles := []string{
-		os.Getenv("ORGANIZER_ID"),
+		b.cfg.OrganizerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -29,22 +28,22 @@ func handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	switch sub {
 	case "new":
-		handleRoundNew(s, i)
+		b.handleRoundNew(s, i)
 
 	case "post":
-		handleRoundPost(s, i)
+		b.handleRoundPost(s, i)
 
 	case "close":
-		handleRoundClose(s, i)
+		b.handleRoundClose(s, i)
 
 	case "check":
-		handleRoundCheck(s, i)
+		b.handleRoundCheck(s, i)
 
 	}
 }
 
 // handleRoundNew handles /round new.
-func handleRoundNew(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundNew(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Generate pairings using current standings. Assign matchups. Assign byes. Constructs round structure to seasons.json
 
@@ -299,7 +298,7 @@ CreatePairings:
 }
 
 // handleRoundPost handles /round post.
-func handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Post in weekly-matches the current round structure
 
@@ -420,10 +419,10 @@ func handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Make announcement
 	_, err_announce := s.ChannelMessageSendComplex(
-		os.Getenv("MATCHES_CHNL_ID"),
+		b.cfg.MatchesChannelID,
 
 		&discordgo.MessageSend{
-			Content: fmt.Sprintf("<@&%v> <@&%v>", os.Getenv("BATTLER_ID"), os.Getenv("JAMMER_ID")),
+			Content: fmt.Sprintf("<@&%v> <@&%v>", b.cfg.BattlerRoleID, b.cfg.JammerRoleID),
 
 			Embeds: []*discordgo.MessageEmbed{
 				embed,
@@ -444,11 +443,11 @@ func handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//send ephemeral reply
 	replyEphemeral(s, i, fmt.Sprintf("Round %d activated. An announcement has been made in <#%v>.\n\nOnce the round is complete you can use `/round close` to close out the round.",
-		currentRound, os.Getenv("MATCHES_CHNL_ID")))
+		currentRound, b.cfg.MatchesChannelID))
 }
 
 // handleRoundClose handles /round close.
-func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//ENDs the round.
 	//Requirements: ALL bounty matches be reported. Kicks out early if its false.
 
@@ -536,7 +535,7 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			&discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseChannelMessageWithSource,
 				Data: &discordgo.InteractionResponseData{
-					Content: fmt.Sprintf("Round close failed due to the below %d unreported bounty matches.\nIf you would like to post a reminder in <#%s>, press the `Post Reminder` button on this message", len(unreportedBounty), os.Getenv("MATCHES_CHNL_ID")),
+					Content: fmt.Sprintf("Round close failed due to the below %d unreported bounty matches.\nIf you would like to post a reminder in <#%s>, press the `Post Reminder` button on this message", len(unreportedBounty), b.cfg.MatchesChannelID),
 					Embeds: []*discordgo.MessageEmbed{
 						embed,
 					},
@@ -797,7 +796,7 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Post announcement
 	_, err_announce := s.ChannelMessageSendComplex(
-		os.Getenv("SEASON_CHNL_ID"),
+		b.cfg.SeasonChannelID,
 
 		&discordgo.MessageSend{
 			Embeds: []*discordgo.MessageEmbed{
@@ -811,11 +810,11 @@ func handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	}
 
 	//Make ephemeral reply
-	replyEphemeral(s, i, fmt.Sprintf("Round %s closed. A round standings announcement was made in <#%s>.\nTo begin a new round use `/round new`", currentRoundStr, os.Getenv("SEASON_CHNL_ID")))
+	replyEphemeral(s, i, fmt.Sprintf("Round %s closed. A round standings announcement was made in <#%s>.\nTo begin a new round use `/round new`", currentRoundStr, b.cfg.SeasonChannelID))
 }
 
 // handleRoundCheck handles /round check.
-func handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	//Checks if all bounty matches have been reported. Option to posts a reminder for unreported matches to weekly-matches channel.
 
 	//Gather data
@@ -898,7 +897,7 @@ func handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			&discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseChannelMessageWithSource,
 				Data: &discordgo.InteractionResponseData{
-					Content: fmt.Sprintf("There are %d unreported bounty matches.\nIf you would like to post a reminder in <#%s>, press the `Post Reminder` button on this message", len(unreportedBounty), os.Getenv("MATCHES_CHNL_ID")),
+					Content: fmt.Sprintf("There are %d unreported bounty matches.\nIf you would like to post a reminder in <#%s>, press the `Post Reminder` button on this message", len(unreportedBounty), b.cfg.MatchesChannelID),
 					Embeds: []*discordgo.MessageEmbed{
 						embed,
 					},

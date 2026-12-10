@@ -3,19 +3,18 @@ package main
 import (
 	"fmt"
 	"log"
-	"os"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
 )
 
 // handleResult handles the /result slash command.
-func handleResult(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleResult(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//check if user is allowed to complete command
 	allowedRoles := []string{
-		os.Getenv("BATTLER_ID"),
-		os.Getenv("JAMMER_ID"),
+		b.cfg.BattlerRoleID,
+		b.cfg.JammerRoleID,
 	}
 
 	if !memberHasRole(i.Member, allowedRoles) {
@@ -142,7 +141,7 @@ func handleResult(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			msgURL := fmt.Sprintf(
 				"https://discord.com/channels/%s/%s/%s",
 				i.GuildID,
-				os.Getenv("BOUNTY_CHNL_ID"),
+				b.cfg.BountyChannelID,
 				bountyMsgID,
 			)
 			replyEphemeral(s, i, fmt.Sprintf("A bounty match was already submitted for this pairing: `%v`\n ➡️%s", bountyMatchID, msgURL))
@@ -208,7 +207,7 @@ func handleResult(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 	//Send message in Bounty Board channel
 	msg, errAnnounce := s.ChannelMessageSendEmbed(
-		os.Getenv("BOUNTY_CHNL_ID"),
+		b.cfg.BountyChannelID,
 		embed,
 	)
 	if errAnnounce != nil {

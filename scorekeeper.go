@@ -50,8 +50,16 @@ func main() {
 		log.Println("Tokens loaded.")
 	}
 
+	// read and check every setting up front, so a missing one stops the bot
+	// here with a clear message instead of misbehaving later
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Fatalln("Error in configuration:", err)
+	}
+	bot := &Bot{cfg: cfg}
+
 	// then set up the connection to Discord as the bot
-	discord, err := discordgo.New("Bot " + os.Getenv("DISCORD_TOKEN"))
+	discord, err := discordgo.New("Bot " + cfg.DiscordToken)
 	if err != nil {
 		log.Fatalln("Error connecting to Discord:", err)
 	} else {
@@ -84,22 +92,22 @@ func main() {
 
 		switch i.ApplicationCommandData().Name {
 		case "result":
-			handleResult(s, i)
+			bot.handleResult(s, i)
 
 		case "signup":
-			handleSignup(s, i)
+			bot.handleSignup(s, i)
 
 		case "drop":
-			handleDrop(s, i)
+			bot.handleDrop(s, i)
 
 		case "league":
-			handleLeague(s, i)
+			bot.handleLeague(s, i)
 
 		case "round":
-			handleRound(s, i)
+			bot.handleRound(s, i)
 
 		case "admin": // Admin commands. Edit player data and match data
-			handleAdmin(s, i)
+			bot.handleAdmin(s, i)
 		}
 	})
 
@@ -113,10 +121,10 @@ func main() {
 		switch i.MessageComponentData().CustomID {
 		// Decklist approval/rejection
 		case "approved", "rejected":
-			handleDecklistReview(s, i)
+			bot.handleDecklistReview(s, i)
 
 		case "post_reminder":
-			handlePostReminder(s, i)
+			bot.handlePostReminder(s, i)
 		}
 	})
 
@@ -135,7 +143,7 @@ func main() {
 		}
 	}()
 
-	registerCommands(discord)
+	bot.registerCommands(discord)
 
 	//Terminal print indicating the bot is running
 	fmt.Println("Bot is running")
