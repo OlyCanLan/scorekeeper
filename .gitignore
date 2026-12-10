@@ -35,3 +35,6 @@ go.work.sum
 scorekeeper
 site/public
 site/.hugo_build.lock
+
+# leftovers from an interrupted atomic save
+*.tmp

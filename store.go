@@ -90,7 +90,7 @@ func saveMetadata() error {
 		return err
 	}
 
-	return os.WriteFile(
+	return writeFileAtomic(
 		"site/data/metadata.json",
 		data,
 		0644,
@@ -113,7 +113,7 @@ func savePlayers() error {
 		return err
 	}
 
-	return os.WriteFile(
+	return writeFileAtomic(
 		"site/data/players.json",
 		data,
 		0644,
@@ -136,7 +136,7 @@ func saveMatches() error {
 		return err
 	}
 
-	return os.WriteFile(
+	return writeFileAtomic(
 		"site/data/matches.json",
 		data,
 		0644,
@@ -155,7 +155,7 @@ func saveSeason() error {
 		return err
 	}
 
-	return os.WriteFile(
+	return writeFileAtomic(
 		"site/data/season.json",
 		data,
 		0644,

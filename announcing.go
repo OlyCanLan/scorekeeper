@@ -476,7 +476,7 @@ func handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate)
 		botData.Mutex.Unlock()
 		return
 	}
-	err = os.WriteFile(
+	err = writeFileAtomic(
 		fmt.Sprintf("site/data/archive/season-%v.json", oldSeasonNum),
 		data,
 		0644,
