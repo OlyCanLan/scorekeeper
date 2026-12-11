@@ -1,7 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/bwmarrin/discordgo"
@@ -13,6 +18,9 @@ import (
 
 // ---------------------------------------------------------------------------
 // fakeDiscord
+
+// errFake is the error tests inject with failOn.
+var errFake = errors.New("fake discord failure")
 
 // roleChange records one GuildMemberRoleAdd or GuildMemberRoleRemove call.
 type roleChange struct{ guildID, userID, roleID string }
@@ -264,3 +272,169 @@ func newTestBot(t *testing.T, stage fixtureStage) *Bot {
 	}
 	return &Bot{cfg: testConfig()}
 }
+
+// ---------------------------------------------------------------------------
+// fixture stages and state helpers
+
+// freshLeague is a brand new league: signups open, nobody signed up yet.
+var freshLeague = fixtureStage{
+	metadata: "metadata_A_preseason.json",
+	players:  "players_A_empty.json",
+	matches:  "matches_A_empty.json",
+	season:   "season_A_empty.json",
+}
+
+// signupsOpen has signups open and 20 returning players (1001-1016 battlers,
+// 1017-1020 jammers) who already have league history.
+var signupsOpen = fixtureStage{
+	metadata: "metadata_A_preseason.json",
+	players:  "players_B_full.json",
+	matches:  "matches_A_empty.json",
+	season:   "season_B_signups.json",
+}
+
+// signupsClosed is the same 20 players with signups closed and round 1 not
+// yet generated.
+var signupsClosed = fixtureStage{
+	metadata: "metadata_B_signups_closed.json",
+	players:  "players_B_full.json",
+	matches:  "matches_A_empty.json",
+	season:   "season_B_signups.json",
+}
+
+// roundThreeActive has rounds 1 and 2 completed and round 3 active, with four
+// of its eight tables still unreported (matches S08-017 to S08-020 exist).
+// The metadata file says current_round is 2, so tests that need the active
+// round call setCurrentRound(3).
+var roundThreeActive = fixtureStage{
+	metadata: "metadata_C_mid_season.json",
+	players:  "players_B_full.json",
+	matches:  "matches_D_round3_partial.json",
+	season:   "season_D_round3_active.json",
+}
+
+// seasonMeta returns the live current_season section of metadata.json.
+func seasonMeta() map[string]interface{} {
+	return botData.Metadata["current_season"].(map[string]interface{})
+}
+
+// setCurrentRound changes the round number the bot thinks it is in.
+func setCurrentRound(n int) { seasonMeta()["current_round"] = float64(n) }
+
+// historyPlayer returns one player's entry from the loaded players.json data,
+// or nil if there isn't one.
+func historyPlayer(id string) map[string]interface{} {
+	p, _ := botData.Players["players"].(map[string]interface{})[id].(map[string]interface{})
+	return p
+}
+
+// readSaved reads and decodes one of the saved data files from dataDir, so a
+// test can check what actually reached the disk and not just memory.
+func readSaved(t *testing.T, name string) map[string]interface{} {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dataDir, name))
+	if err != nil {
+		t.Fatalf("reading saved %s: %v", name, err)
+	}
+	var out map[string]interface{}
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatalf("saved %s is not valid JSON: %v", name, err)
+	}
+	return out
+}
+
+// addNamedMember registers a server member with each kind of name set, for
+// testing which one the bot picks as the player's nickname.
+func (f *fakeDiscord) addNamedMember(userID, nick, globalName, username string, roles ...string) {
+	f.members[userID] = &discordgo.Member{
+		Nick:  nick,
+		User:  &discordgo.User{ID: userID, GlobalName: globalName, Username: username},
+		Roles: roles,
+	}
+}
+
+// noDiscordCalls fails the test if the handler made any call that changes
+// something in Discord (roles or messages). Replies to the user are allowed.
+func (f *fakeDiscord) noDiscordCalls(t *testing.T) {
+	t.Helper()
+	if n := len(f.roleAdds) + len(f.roleRemoves) + len(f.sent) + len(f.messageEdit); n != 0 {
+		t.Errorf("expected no Discord changes, got adds %+v removes %+v sent %+v edits %d",
+			f.roleAdds, f.roleRemoves, f.sent, len(f.messageEdit))
+	}
+}
+
+// boolOpt is a boolean option, e.g. bounty on /result.
+func boolOpt(name string, value bool) *discordgo.ApplicationCommandInteractionDataOption {
+	return &discordgo.ApplicationCommandInteractionDataOption{
+		Name: name, Type: discordgo.ApplicationCommandOptionBoolean, Value: value,
+	}
+}
+
+// matchesSection returns the live current_season section of matches.json.
+func matchesSection() map[string]interface{} {
+	return botData.Matches["current_season"].(map[string]interface{})
+}
+
+// matchRecord returns one match from the current season, or nil.
+func matchRecord(id string) map[string]interface{} {
+	m, _ := matchesSection()["matches"].(map[string]interface{})[id].(map[string]interface{})
+	return m
+}
+
+// matchCount is how many matches the current season has.
+func matchCount() int {
+	return len(matchesSection()["matches"].(map[string]interface{}))
+}
+
+// deferredReplies returns the text of every edit made to a deferred reply, as
+// replyEphemeralDeferred does after a command defers its response.
+func (f *fakeDiscord) deferredReplies() []string {
+	var out []string
+	for _, e := range f.edits {
+		if e.Content != nil {
+			out = append(out, *e.Content)
+		}
+	}
+	return out
+}
+
+// buttonInteraction builds a button press on message msg in channel channelID.
+func buttonInteraction(userID, customID, channelID string, msg *discordgo.Message) *discordgo.InteractionCreate {
+	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
+		Type:      discordgo.InteractionMessageComponent,
+		GuildID:   testGuildID,
+		ChannelID: channelID,
+		Message:   msg,
+		Member: &discordgo.Member{
+			User: &discordgo.User{ID: userID},
+		},
+		Data: discordgo.MessageComponentInteractionData{CustomID: customID},
+	}}
+}
+
+// organizerRoles is the role list of an organizer, for building interactions.
+func organizerRoles(bot *Bot) []string { return []string{bot.cfg.OrganizerRoleID} }
+
+// addMissingStatFields fills in the bounty/non-bounty stat fields that the
+// older testing/ fixtures lack. Handlers such as /league new-season read
+// them directly, so without this they would panic on the fixture data.
+func addMissingStatFields() {
+	zeroMissing := func(m map[string]interface{}, keys ...string) {
+		for _, k := range keys {
+			if _, ok := m[k]; !ok {
+				m[k] = float64(0)
+			}
+		}
+	}
+	for _, p := range botData.Season["season_players"].(map[string]interface{}) {
+		zeroMissing(p.(map[string]interface{})["standings"].(map[string]interface{}),
+			"wins_nonbounty", "losses_nonbounty", "game_wins_nonbounty", "game_losses_nonbounty")
+	}
+	for _, p := range botData.Players["players"].(map[string]interface{}) {
+		zeroMissing(p.(map[string]interface{})["historical_record"].(map[string]interface{}),
+			"wins_nonbounty", "losses_nonbounty", "game_wins_nonbounty", "game_losses_nonbounty")
+	}
+}
+
+// itoa formats a player number as the string ID used in the data files.
+func itoa(n int) string { return strconv.Itoa(n) }
