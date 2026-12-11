@@ -71,6 +71,9 @@ func minCostPerfectMatching(cost [][]int64) []int {
 	return partner
 }
 
+// byeID is the ID of the phantom opponent used to represent a bye.
+const byeID = "BYE"
+
 // havePlayed reports whether a and b have been paired before, checking both
 // players' histories.
 func havePlayed(a, b RoundPlayer) bool {
@@ -85,4 +88,44 @@ func havePlayed(a, b RoundPlayer) bool {
 		}
 	}
 	return false
+}
+
+// Penalties added to a pairing's cost. They encode the league's priorities,
+// from most to least important to avoid:
+//
+//	second bye  >  rematch  >  a big points mismatch
+//
+// Each penalty is larger than anything the tier below it can add up to in one
+// round (at most 11 pairs, since the matcher is capped at 22 players), so a
+// lower-priority problem is always accepted before a higher-priority one:
+//   - a rematch costs as much as a points gap of about 1000, far beyond any
+//     realistic standings spread, so it loses to any real mismatch
+//   - a second bye costs more than 11 rematches (11 * 1,000,000), so it loses
+//     to any number of rematches
+const (
+	rematchPenalty   int64 = 1_000_000
+	secondByePenalty int64 = 100_000_000
+)
+
+// pairCost is how undesirable it is for a and b to play each other.
+// Lower is better. It is symmetric: pairCost(a, b) == pairCost(b, a).
+//
+// It adds up three things:
+//   - the squared points gap, so several small gaps beat one large one
+//   - rematchPenalty if they have already played
+//   - secondByePenalty if one of them is the phantom bye opponent and the
+//     other has already had a bye. The phantom's points equal the lowest in
+//     the field, so the gap term already makes the lowest-ranked player the
+//     cheapest bye.
+func pairCost(a, b RoundPlayer) int64 {
+	gap := int64(a.Points - b.Points)
+	cost := gap * gap
+
+	if havePlayed(a, b) {
+		cost += rematchPenalty
+	}
+	if (a.ID == byeID && b.ReceivedBye) || (b.ID == byeID && a.ReceivedBye) {
+		cost += secondByePenalty
+	}
+	return cost
 }
