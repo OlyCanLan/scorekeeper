@@ -214,6 +214,7 @@ type RoundPlayer struct {
 	ID          string
 	Wins        int
 	Losses      int
+	Points      int
 	Pairings    []string
 	ReceivedBye bool
 }
@@ -1936,6 +1937,7 @@ func main() {
 						ID:          playerID,
 						Wins:        int(playerData["standings"].(map[string]interface{})["wins"].(float64)),
 						Losses:      int(playerData["standings"].(map[string]interface{})["losses"].(float64)),
+						Points:      int(playerData["standings"].(map[string]interface{})["points"].(float64)),
 						Pairings:    pairings,
 						ReceivedBye: playerData["received_bye"].(bool),
 					})
@@ -1943,6 +1945,13 @@ func main() {
 
 				//Log print check
 				log.Printf("Active Players Found: %d", len(roundPlayers))
+
+				//Need at least two players to make a round
+				if len(roundPlayers) < 2 {
+					replyEphemeral(s, i, "At least 2 active battlers are needed to generate a round.")
+					botData.Mutex.Unlock()
+					return
+				}
 
 				//Sort roundPlayers by wins
 				sort.Slice(roundPlayers, func(i, j int) bool {
@@ -1962,104 +1971,11 @@ func main() {
 					playerMap[p.ID] = p
 				}
 
-				//Create the set of pairings
-				var roundPairings []RoundPairing
-				valid := false
-				tries := 0
-
-			CreatePairings:
-				for !valid {
-					//Reset pairings
-					roundPairings = nil
-					valid = true
-					tries++
-					log.Printf("Pairing attempt %d started", tries)
-					//If at 10 tries, just kick out and notify admin (see below)
-					if tries > 50 {
-						valid = false
-						break CreatePairings
-					}
-
-					//Randomize each bracket of wins before assigning pairings
-					for start := 0; start < len(roundPlayers); {
-						end := start + 1
-
-						//Increment end if still in matching win bracket
-						for end < len(roundPlayers) && roundPlayers[end].Wins == roundPlayers[start].Wins {
-							end++
-						}
-
-						//Once we have a slice with matching wins, shuffle them
-						rand.Shuffle(end-start, func(i, j int) {
-							roundPlayers[start+i], roundPlayers[start+j] =
-								roundPlayers[start+j], roundPlayers[start+i]
-						})
-
-						start = end //start the next win bracket where the last left off
-					}
-
-					//Assign pairings by table
-					table := 1
-					for i := 0; i < len(roundPlayers); i += 2 {
-
-						//Iterated table number and player
-						pairing := RoundPairing{
-							Table:   table,
-							Player1: roundPlayers[i].ID,
-						}
-
-						if i+1 < len(roundPlayers) {
-							pairing.Player2 = roundPlayers[i+1].ID
-							pairing.Bye = false
-						} else {
-							pairing.Player2 = ""
-							pairing.Bye = true
-						}
-
-						//Create standard everything else
-						pairing.Reported = false
-						pairing.MatchID = ""
-						pairing.Result = ""
-						pairing.Winner = ""
-
-						roundPairings = append(roundPairings, pairing)
-
-						table++
-					}
-
-					//Check if its valid
-				CheckPairings:
-					for _, table := range roundPairings {
-
-						p1Id := table.Player1
-						p2Id := table.Player2
-
-						//Get player 1's round data
-						p1 := playerMap[p1Id]
-
-						if table.Bye { //table bye -> check if player1 previously had the bye
-							if p1.ReceivedBye {
-								valid = false
-								log.Printf("Pairing attempt %d failed: Bad BYE", tries)
-								break CheckPairings
-							}
-						} else {
-							//get player 1's previous pairings
-							for _, pairID := range p1.Pairings {
-								if pairID == p2Id {
-									valid = false
-									log.Printf("Pairing attempt %d failed: Already matched, p1: %v, p2: %v", tries, p1Id, p2Id)
-									break CheckPairings
-								}
-							}
-						}
-					}
-				}
-
-				log.Printf("Validity: %v", valid)
-				if !valid {
-					//Unable to generate pairings after 10 tries.... notify admin
-					replyEphemeral(s, i, "Round pairing generation failed after 50 attempts.\n\nPlease contact the bot manager and review the seasonal player data.")
+				//Create the set of pairings (see matchmaking.go)
+				rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+				roundPairings, rematches, err := pairRound(roundPlayers, rng)
+				if err != nil {
+					replyEphemeral(s, i, fmt.Sprintf("Round pairing generation failed: %v", err))
 					botData.Mutex.Unlock()
 					return
 				}
@@ -2103,6 +2019,18 @@ func main() {
 						Name:   fmt.Sprintf("Match %d", pairing.Table),
 						Value:  value,
 						Inline: false,
+					})
+				}
+
+				//Warn the organizer about any forced rematches
+				if len(rematches) > 0 {
+					var lines []string
+					for _, r := range rematches {
+						lines = append(lines, fmt.Sprintf("<@%s> vs <@%s>", r.Player1, r.Player2))
+					}
+					fields = append(fields, &discordgo.MessageEmbedField{
+						Name:  "⚠️ Rematches (no alternative found)",
+						Value: strings.Join(lines, "\n"),
 					})
 				}
 

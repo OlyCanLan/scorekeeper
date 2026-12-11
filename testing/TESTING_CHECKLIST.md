@@ -161,15 +161,16 @@
 - [ ] Non-organizer runs command — receives "admins only" ephemeral
 - [ ] current_round == 0 — no previous round completion check (verify fix, no panic)
 - [ ] Even player count (16 battlers) — no bye generated
-- [ ] Pairings generated — all within same win bracket where possible
+- [ ] Pairings generated — players with similar points are paired together
 - [ ] No rematches in generated pairings
 - [ ] Valid pairings saved to rounds.pending in season.json
 - [ ] Admin receives ephemeral embed with all pairings and records
 
 # [meta_B + play_B + seas_B + mat_A] — Odd player count
 - [ ] Manually set one battler to active: false to make count odd — bye generated
-- [ ] Bye assigned to player without prior bye
-- [ ] Player who received bye (received_bye: true) is not assigned bye again
+- [ ] Bye assigned to the lowest-points player who has not had a bye
+- [ ] Bye is the last table in the embed
+- [ ] Player who received bye (received_bye: true) is skipped and the next-lowest gets the bye
 
 # [meta_E + play_B + seas_E + mat_B] — Season complete
 - [ ] current_round == total_rounds — receives "no additional round needed" ephemeral
@@ -180,8 +181,10 @@
 # [meta_D + play_B + seas_E + mat_B] — Lone undefeated player
 - [ ] Only one player at max wins — receives tournament over ephemeral with winner mention
 
-# [meta_B + play_B + seas_B + mat_A] — Generation failure
-- [ ] Manually construct exhausted pairing data where no valid pairing possible — fails after 50 attempts, admin notified
+# [meta_B + play_B + seas_B + mat_A] — Forced rematch
+- [ ] Manually edit pairings in season.json so a legal no-rematch round is impossible (e.g. only 2 active battlers who already played) — round is still generated and the embed shows the "⚠️ Rematches" field
+- [ ] Fewer than 2 active battlers — receives "At least 2 active battlers" ephemeral, no panic
+- [ ] 23+ active battlers — receives "too many players for the pairing engine" ephemeral
 
 ---
 
