@@ -8,6 +8,16 @@ import "math/bits"
 //
 // It is dynamic programming over subsets. A subset of vertices is stored as
 // a bitmask: bit i set means vertex i is already paired.
+//
+// TODO(#48): this fills the whole 2^n table bottom-up, including masks that
+// can never be reached from mask 0. A memoized recursion from the empty mask
+// would only visit reachable states, which may be faster and could use a map
+// instead of a full array (raising the 22-vertex cap). Measure before
+// changing; it must keep TestMatcherMatchesBruteForce passing. Goroutines were
+// considered and rejected (memory, not time, is the limit). For a much larger
+// league, replace this with Edmonds' blossom algorithm behind the same
+// signature, checked against this DP. Do not use std000/mvm-go; it returns
+// wrong answers.
 func minCostPerfectMatching(cost [][]int64) []int {
 	n := len(cost)
 	full := 1<<n - 1 // the mask with every vertex paired
