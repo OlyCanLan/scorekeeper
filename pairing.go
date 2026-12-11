@@ -13,7 +13,7 @@ import (
 )
 
 // handleRound handles the /round slash command and its subcommands.
-func (b *Bot) handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRound(s Discord, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
@@ -43,7 +43,7 @@ func (b *Bot) handleRound(s *discordgo.Session, i *discordgo.InteractionCreate) 
 }
 
 // handleRoundNew handles /round new.
-func (b *Bot) handleRoundNew(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundNew(s Discord, i *discordgo.InteractionCreate) {
 
 	//Generate pairings using current standings. Assign matchups. Assign byes. Constructs round structure to seasons.json
 
@@ -298,7 +298,7 @@ CreatePairings:
 }
 
 // handleRoundPost handles /round post.
-func (b *Bot) handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundPost(s Discord, i *discordgo.InteractionCreate) {
 
 	//Post in weekly-matches the current round structure
 
@@ -447,7 +447,7 @@ func (b *Bot) handleRoundPost(s *discordgo.Session, i *discordgo.InteractionCrea
 }
 
 // handleRoundClose handles /round close.
-func (b *Bot) handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundClose(s Discord, i *discordgo.InteractionCreate) {
 	//ENDs the round.
 	//Requirements: ALL bounty matches be reported. Kicks out early if its false.
 
@@ -814,7 +814,7 @@ func (b *Bot) handleRoundClose(s *discordgo.Session, i *discordgo.InteractionCre
 }
 
 // handleRoundCheck handles /round check.
-func (b *Bot) handleRoundCheck(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleRoundCheck(s Discord, i *discordgo.InteractionCreate) {
 	//Checks if all bounty matches have been reported. Option to posts a reminder for unreported matches to weekly-matches channel.
 
 	//Gather data

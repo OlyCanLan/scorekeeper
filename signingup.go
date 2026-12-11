@@ -10,7 +10,7 @@ import (
 )
 
 // handleSignup handles the /signup slash command and its subcommands.
-func (b *Bot) handleSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignup(s Discord, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 	switch sub {
 	// /signup battler
@@ -28,7 +28,7 @@ func (b *Bot) handleSignup(s *discordgo.Session, i *discordgo.InteractionCreate)
 }
 
 // handleDrop handles the /drop slash command.
-func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleDrop(s Discord, i *discordgo.InteractionCreate) {
 	//check if user is currently signed up
 	allowedRoles := []string{
 		b.cfg.BattlerRoleID,
@@ -105,7 +105,7 @@ func (b *Bot) handleDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
 }
 
 // handleSignupBattler handles /signup battler.
-func (b *Bot) handleSignupBattler(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignupBattler(s Discord, i *discordgo.InteractionCreate) {
 	//Read metadata for if league signups are open
 	signupStatus := botData.Metadata["current_season"].(map[string]interface{})["signups"].(bool)
 
@@ -245,7 +245,7 @@ func (b *Bot) handleSignupBattler(s *discordgo.Session, i *discordgo.Interaction
 }
 
 // handleSignupJammer handles /signup jammer.
-func (b *Bot) handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignupJammer(s Discord, i *discordgo.InteractionCreate) {
 
 	//upkeep initialization
 	guildMember, _ := s.GuildMember(i.GuildID, i.Member.User.ID)
@@ -376,7 +376,7 @@ func (b *Bot) handleSignupJammer(s *discordgo.Session, i *discordgo.InteractionC
 }
 
 // handleSignupDecklist handles /signup decklist.
-func (b *Bot) handleSignupDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleSignupDecklist(s Discord, i *discordgo.InteractionCreate) {
 	//Update season.json -> "season_players" -> userID -> "decklist" -> "name" and "url"
 
 	//check if user is allowed to complete command

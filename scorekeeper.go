@@ -91,7 +91,8 @@ func main() {
 	//SLASH COMMAND DEVELOPMENT
 
 	//Slash command handler.
-	discord.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	discord.AddHandler(func(session *discordgo.Session, i *discordgo.InteractionCreate) {
+		s := liveDiscord{session} // handlers take the Discord interface
 		//Ensures its a slash command
 		if i.Type != discordgo.InteractionApplicationCommand {
 			return
@@ -120,7 +121,8 @@ func main() {
 
 	//Button press handler.
 	// CURRENTLY USED FOR: decklist review and round reminders.
-	discord.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	discord.AddHandler(func(session *discordgo.Session, i *discordgo.InteractionCreate) {
+		s := liveDiscord{session} // handlers take the Discord interface
 		if i.Type != discordgo.InteractionMessageComponent {
 			return
 		}
