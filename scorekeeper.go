@@ -43,7 +43,12 @@ type RoundPairing struct {
 
 func main() {
 	// start by loading things like API tokens from the .env file
-	err := godotenv.Load()
+	// ENV_FILE picks a different file, such as .env.test for a test server
+	envFile := os.Getenv("ENV_FILE")
+	if envFile == "" {
+		envFile = ".env"
+	}
+	err := godotenv.Load(envFile)
 	if err != nil {
 		log.Fatalln("Error loading enironment variables:", err)
 	} else {
@@ -57,6 +62,8 @@ func main() {
 		log.Fatalln("Error in configuration:", err)
 	}
 	bot := &Bot{cfg: cfg}
+	dataDir = cfg.DataDir
+	log.Println("Using data directory:", dataDir)
 
 	// then set up the connection to Discord as the bot
 	discord, err := discordgo.New("Bot " + cfg.DiscordToken)

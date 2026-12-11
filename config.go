@@ -25,10 +25,15 @@ type Config struct {
 	BountyChannelID  string
 	MatchesChannelID string
 	SeasonChannelID  string
+
+	// DataDir is the folder holding the JSON state files. It defaults to
+	// defaultDataDir, which the Hugo site reads. Point it somewhere else (for
+	// example .data) to run the bot without touching the tracked files.
+	DataDir string
 }
 
 // loadConfig reads a Config from the environment variables named in
-// .env.example. Every variable except GUILD_ID is required, and an empty value
+// .env.example. Every variable except GUILD_ID and DATA_DIR is required, and an empty value
 // counts as missing. All missing variables are reported together, so one
 // failed start is enough to fix a whole .env file.
 func loadConfig() (Config, error) {
@@ -49,6 +54,13 @@ func loadConfig() (Config, error) {
 		{"BOUNTY_CHNL_ID", &cfg.BountyChannelID, true},
 		{"MATCHES_CHNL_ID", &cfg.MatchesChannelID, true},
 		{"SEASON_CHNL_ID", &cfg.SeasonChannelID, true},
+	}
+
+	// Optional settings with a default. Unlike the table above, an empty value
+	// falls back to the default instead of being an error.
+	cfg.DataDir = os.Getenv("DATA_DIR")
+	if cfg.DataDir == "" {
+		cfg.DataDir = defaultDataDir
 	}
 
 	var missing []string

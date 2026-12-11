@@ -11,6 +11,7 @@ var configEnvNames = []string{
 	"DISCORD_TOKEN", "GUILD_ID",
 	"BATTLER_ID", "JAMMER_ID", "ORGANIZER_ID", "INACTIVE_ID",
 	"ADMIN_CHNL_ID", "BOUNTY_CHNL_ID", "MATCHES_CHNL_ID", "SEASON_CHNL_ID",
+	"DATA_DIR",
 }
 
 // clearConfigEnv unsets every config variable for the duration of the test, so
@@ -51,6 +52,7 @@ func TestLoadConfigReadsEveryVariable(t *testing.T) {
 		BountyChannelID:  "value-of-BOUNTY_CHNL_ID",
 		MatchesChannelID: "value-of-MATCHES_CHNL_ID",
 		SeasonChannelID:  "value-of-SEASON_CHNL_ID",
+		DataDir:          "value-of-DATA_DIR",
 	}
 	if cfg != want {
 		t.Errorf("config = %+v\nwant     %+v", cfg, want)
@@ -60,7 +62,7 @@ func TestLoadConfigReadsEveryVariable(t *testing.T) {
 func TestLoadConfigGuildIDIsOptional(t *testing.T) {
 	clearConfigEnv(t)
 	for _, name := range configEnvNames {
-		if name != "GUILD_ID" {
+		if name != "GUILD_ID" && name != "DATA_DIR" {
 			t.Setenv(name, "x")
 		}
 	}
@@ -71,6 +73,23 @@ func TestLoadConfigGuildIDIsOptional(t *testing.T) {
 	}
 	if cfg.GuildID != "" {
 		t.Errorf("GuildID = %q, want empty", cfg.GuildID)
+	}
+}
+
+func TestLoadConfigDataDirDefaultsToSiteData(t *testing.T) {
+	clearConfigEnv(t)
+	for _, name := range configEnvNames {
+		if name != "DATA_DIR" {
+			t.Setenv(name, "x")
+		}
+	}
+
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatalf("loadConfig without DATA_DIR: %v", err)
+	}
+	if cfg.DataDir != defaultDataDir {
+		t.Errorf("DataDir = %q, want %q", cfg.DataDir, defaultDataDir)
 	}
 }
 

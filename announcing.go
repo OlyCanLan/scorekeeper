@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -475,8 +477,16 @@ func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.Interacti
 		botData.Mutex.Unlock()
 		return
 	}
+	archiveDir := filepath.Join(dataDir, "archive")
+	// a fresh data directory has no archive folder yet
+	err = os.MkdirAll(archiveDir, 0755)
+	if err != nil {
+		log.Printf("Error creating archive folder: %v", err)
+		botData.Mutex.Unlock()
+		return
+	}
 	err = writeFileAtomic(
-		fmt.Sprintf("site/data/archive/season-%v.json", oldSeasonNum),
+		filepath.Join(archiveDir, fmt.Sprintf("season-%v.json", oldSeasonNum)),
 		data,
 		0644,
 	)

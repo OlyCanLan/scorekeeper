@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -22,7 +23,7 @@ var botData BotData
 
 // functions for loading .json data at bot startup
 func loadMetadata() error {
-	data, err := os.ReadFile("site/data/metadata.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "metadata.json"))
 	if err != nil {
 		return err
 	}
@@ -36,7 +37,7 @@ func loadMetadata() error {
 }
 
 func loadPlayers() error {
-	data, err := os.ReadFile("site/data/players.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "players.json"))
 	if err != nil {
 		return err
 	}
@@ -50,7 +51,7 @@ func loadPlayers() error {
 }
 
 func loadMatches() error {
-	data, err := os.ReadFile("site/data/matches.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "matches.json"))
 	if err != nil {
 		return err
 	}
@@ -64,7 +65,7 @@ func loadMatches() error {
 }
 
 func loadSeason() error {
-	data, err := os.ReadFile("site/data/season.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "season.json"))
 	if err != nil {
 		return err
 	}
@@ -77,8 +78,14 @@ func loadSeason() error {
 	return nil
 }
 
-// dataDir is the folder holding the live JSON files shared with the Hugo site.
-const dataDir = "site/data"
+// defaultDataDir is where the live JSON files shared with the Hugo site live.
+// It is relative, so the bot must be run from the repo root unless DATA_DIR
+// says otherwise.
+const defaultDataDir = "site/data"
+
+// dataDir is the folder the bot loads and saves its JSON files in. main sets
+// it from Config.DataDir before anything is read.
+var dataDir = defaultDataDir
 
 // dataFile is one of the JSON files in dataDir that the bot saves.
 type dataFile struct {
