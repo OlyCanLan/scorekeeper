@@ -1946,6 +1946,13 @@ func main() {
 				//Log print check
 				log.Printf("Active Players Found: %d", len(roundPlayers))
 
+				//Need at least two players to make a round
+				if len(roundPlayers) < 2 {
+					replyEphemeral(s, i, "At least 2 active battlers are needed to generate a round.")
+					botData.Mutex.Unlock()
+					return
+				}
+
 				//Sort roundPlayers by wins
 				sort.Slice(roundPlayers, func(i, j int) bool {
 					return roundPlayers[i].Wins > roundPlayers[j].Wins
