@@ -214,6 +214,7 @@ type RoundPlayer struct {
 	ID          string
 	Wins        int
 	Losses      int
+	Points      int
 	Pairings    []string
 	ReceivedBye bool
 }
