@@ -153,30 +153,7 @@ func (b *Bot) handleSignupBattler(s Discord, i *discordgo.InteractionCreate) {
 	} else {
 
 		//New player to season -> create fresh entry
-		seasonPlayers[i.Member.User.ID] = map[string]interface{}{
-			"active": true,
-			"decklist": map[string]interface{}{
-				"url":      "Not Submitted",
-				"name":     "",
-				"approved": false,
-			},
-			"dropped":      false,
-			"pairings":     []interface{}{},
-			"opponents":    []interface{}{},
-			"received_bye": false,
-			"role":         "battler",
-			"standings": map[string]interface{}{
-				"points":                0,
-				"wins":                  0,
-				"losses":                0,
-				"game_wins":             0,
-				"game_losses":           0,
-				"wins_nonbounty":        0,
-				"losses_nonbounty":      0,
-				"game_wins_nonbounty":   0,
-				"game_losses_nonbounty": 0,
-			},
-		}
+		seasonPlayers[i.Member.User.ID] = newSeasonPlayer("battler")
 
 	}
 
@@ -204,24 +181,7 @@ func (b *Bot) handleSignupBattler(s Discord, i *discordgo.InteractionCreate) {
 	} else {
 
 		//New player to league overall -> create fresh entry
-		playersHistory[i.Member.User.ID] = map[string]interface{}{
-			"discord_nickname": nickname,
-			"historical_record": map[string]interface{}{
-				"game_losses":           0,
-				"game_wins":             0,
-				"losses":                0,
-				"wins":                  0,
-				"wins_nonbounty":        0,
-				"losses_nonbounty":      0,
-				"game_wins_nonbounty":   0,
-				"game_losses_nonbounty": 0,
-			},
-			"last_decklist": map[string]interface{}{
-				"name": "",
-				"url":  "",
-			},
-			"seasons_played": []interface{}{},
-		}
+		playersHistory[i.Member.User.ID] = newHistoryPlayer(nickname)
 
 	}
 
@@ -284,30 +244,7 @@ func (b *Bot) handleSignupJammer(s Discord, i *discordgo.InteractionCreate) {
 	} else {
 
 		//New player to season -> create fresh entry
-		seasonPlayers[i.Member.User.ID] = map[string]interface{}{
-			"active": true,
-			"decklist": map[string]interface{}{
-				"url":      "Not Submitted",
-				"name":     "",
-				"approved": false,
-			},
-			"dropped":      false,
-			"pairings":     []interface{}{},
-			"opponents":    []interface{}{},
-			"received_bye": false,
-			"role":         "jammer",
-			"standings": map[string]interface{}{
-				"points":                0,
-				"wins":                  0,
-				"losses":                0,
-				"game_wins":             0,
-				"game_losses":           0,
-				"wins_nonbounty":        0,
-				"losses_nonbounty":      0,
-				"game_wins_nonbounty":   0,
-				"game_losses_nonbounty": 0,
-			},
-		}
+		seasonPlayers[i.Member.User.ID] = newSeasonPlayer("jammer")
 
 	}
 
@@ -335,24 +272,7 @@ func (b *Bot) handleSignupJammer(s Discord, i *discordgo.InteractionCreate) {
 	} else {
 
 		//New player to league overall -> create fresh entry
-		playersHistory[i.Member.User.ID] = map[string]interface{}{
-			"discord_nickname": nickname,
-			"historical_record": map[string]interface{}{
-				"game_losses":           0,
-				"game_wins":             0,
-				"losses":                0,
-				"wins":                  0,
-				"wins_nonbounty":        0,
-				"losses_nonbounty":      0,
-				"game_wins_nonbounty":   0,
-				"game_losses_nonbounty": 0,
-			},
-			"last_decklist": map[string]interface{}{
-				"name": "",
-				"url":  "",
-			},
-			"seasons_played": []interface{}{},
-		}
+		playersHistory[i.Member.User.ID] = newHistoryPlayer(nickname)
 
 	}
 

@@ -392,11 +392,8 @@ func TestAdminPointsForAPlayerWithNoSeasonDataSaysSo(t *testing.T) {
 	d.noDiscordCalls(t)
 }
 
+// A new signup's numbers must be float64, as they are after a reload from disk.
 func TestAdminPointsForSomeoneWhoJustSignedUp(t *testing.T) {
-	t.Skip("known bug: a player who signs up gets \"points\": 0 stored as an int, and /admin player-points " +
-		"(like /round close) reads it with .(float64), so it panics until the data is reloaded from disk. " +
-		"Store 0 as float64(0) in the signup handlers, then remove this Skip.")
-
 	bot := newTestBot(t, freshLeague)
 	d := newFakeDiscord()
 	d.addMember("2001")

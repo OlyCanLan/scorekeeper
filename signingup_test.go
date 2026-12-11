@@ -140,7 +140,7 @@ func TestSignupBattlerNewPlayerGetsRoleAndFreshRecords(t *testing.T) {
 	if deck["url"] != "Not Submitted" || deck["approved"] != false {
 		t.Errorf("decklist = %+v, want Not Submitted and unapproved", deck)
 	}
-	if st := p["standings"].(map[string]interface{}); st["points"] != 0 || st["wins"] != 0 {
+	if st := p["standings"].(map[string]interface{}); st["points"] != float64(0) || st["wins"] != float64(0) {
 		t.Errorf("standings = %+v, want all zero", st)
 	}
 

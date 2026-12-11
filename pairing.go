@@ -318,7 +318,7 @@ func (b *Bot) handleRoundPost(s Discord, i *discordgo.InteractionCreate) {
 
 	playerData := botData.Season["season_players"].(map[string]interface{}) // Pull player data
 
-	if !ok || pendingRound == nil { // if no pending round found, kick back at command user
+	if !ok || len(pendingRound) == 0 { // no pending round (missing, null or empty): kick back at command user
 		replyEphemeral(s, i, "No pending round found to post. Use `/round new` to generate a new league round first.")
 		botData.Mutex.Unlock()
 		return
@@ -401,7 +401,9 @@ func (b *Bot) handleRoundPost(s Discord, i *discordgo.InteractionCreate) {
 	//Clear pending round
 	roundsData["pending"] = nil
 
-	err_save := saveSeason()
+	//current_round (metadata.json) and the round itself (season.json) change
+	//together, so save them as one unit
+	err_save := saveFiles(seasonFile, metadataFile)
 	botData.Mutex.Unlock()
 	if err_save != nil {
 		log.Printf("Error saving round to json: %v", err_save)

@@ -87,3 +87,83 @@ func readTracked(t *testing.T) map[string]string {
 	}
 	return out
 }
+
+func TestNewPlayerRecordsHoldOnlyFloat64NumbersAndEveryStat(t *testing.T) {
+	season := newSeasonPlayer("battler")
+	standings := season["standings"].(map[string]interface{})
+	wantStats := []string{"points", "wins", "losses", "game_wins", "game_losses",
+		"wins_nonbounty", "losses_nonbounty", "game_wins_nonbounty", "game_losses_nonbounty"}
+	if len(standings) != len(wantStats) {
+		t.Errorf("standings has %d fields, want %d", len(standings), len(wantStats))
+	}
+	for _, k := range wantStats {
+		if _, ok := standings[k].(float64); !ok {
+			t.Errorf("standings[%q] = %#v, want a float64 (what JSON gives back after a reload)", k, standings[k])
+		}
+	}
+	if season["role"] != "battler" || newSeasonPlayer("jammer")["role"] != "jammer" {
+		t.Error("the role must be the one asked for")
+	}
+
+	hist := newHistoryPlayer("Nick")
+	record := hist["historical_record"].(map[string]interface{})
+	for _, k := range []string{"wins", "losses", "game_wins", "game_losses",
+		"wins_nonbounty", "losses_nonbounty", "game_wins_nonbounty", "game_losses_nonbounty"} {
+		if _, ok := record[k].(float64); !ok {
+			t.Errorf("historical_record[%q] = %#v, want a float64", k, record[k])
+		}
+	}
+	if hist["discord_nickname"] != "Nick" {
+		t.Errorf("nickname = %v, want Nick", hist["discord_nickname"])
+	}
+}
+
+func TestPlayersSignedUpByAnyRouteCanFinishASeasonWithoutARestart(t *testing.T) {
+	// Sign up by every route, close signups, then start the next season. All
+	// of it happens in memory, with no reload from disk in between, so any int
+	// or missing stat in a new record would panic here.
+	bot := newTestBot(t, freshLeague)
+	d := newFakeDiscord()
+	for _, id := range []string{"2001", "2002", "2003", "2004"} {
+		d.addMember(id)
+	}
+	bot.handleSignup(d, signupCmd("2001", nil, "battler"))
+	bot.handleSignup(d, signupCmd("2002", nil, "jammer"))
+	bot.handleAdmin(d, adminCmd(bot, "player-signup", userOpt("player", "2003"), stringOpt("role", "battler")))
+	bot.handleAdmin(d, adminCmd(bot, "player-signup", userOpt("player", "2004"), stringOpt("role", "jammer")))
+	bot.handleLeague(d, leagueCmd(bot, "org", organizerRoles(bot), "close-signups"))
+
+	bot.handleAdmin(d, pointsCmd(bot, "2003", 5, "add")) // reads points as float64
+	bot.handleLeague(d, newSeasonCmd(bot, "01-15-2026"))
+
+	if got := seasonMeta()["season"]; got != float64(9) {
+		t.Fatalf("season = %v, want 9: starting the new season did not complete", got)
+	}
+	for _, id := range []string{"2001", "2002", "2003", "2004"} {
+		seasons := historyPlayer(id)["seasons_played"].([]interface{})
+		if len(seasons) != 1 || seasons[0] != float64(8) {
+			t.Errorf("player %s seasons_played = %v, want [8]", id, seasons)
+		}
+	}
+}
+
+func TestAdminSignupAndSelfSignupCreateTheSameRecords(t *testing.T) {
+	bot := newTestBot(t, freshLeague)
+	d := newFakeDiscord()
+	d.addNamedMember("2001", "Nick", "", "u")
+	d.addNamedMember("2002", "Nick", "", "u")
+
+	bot.handleSignup(d, signupCmd("2001", nil, "battler"))
+	bot.handleAdmin(d, adminCmd(bot, "player-signup", userOpt("player", "2002"), stringOpt("role", "battler")))
+
+	self, byAdmin := seasonPlayer(t, "2001"), seasonPlayer(t, "2002")
+	if len(self) != len(byAdmin) {
+		t.Errorf("season entries differ: self %v, admin %v", self, byAdmin)
+	}
+	if a, b := self["standings"].(map[string]interface{}), byAdmin["standings"].(map[string]interface{}); len(a) != len(b) {
+		t.Errorf("standings differ: self has %d fields, admin has %d", len(a), len(b))
+	}
+	if a, b := historyPlayer("2001"), historyPlayer("2002"); len(a["historical_record"].(map[string]interface{})) != len(b["historical_record"].(map[string]interface{})) {
+		t.Error("historical records differ between self signup and admin signup")
+	}
+}

@@ -295,10 +295,6 @@ func TestRoundPostWithNothingPendingSaysSo(t *testing.T) {
 }
 
 func TestRoundPostWithAnEmptyPendingRoundSaysSo(t *testing.T) {
-	t.Skip("known bug: with pending set to {} (as the testing/ fixtures have it) /round post crashes " +
-		"with a nil type assertion at pairing.go (pendingRound[\"pairings\"]) instead of replying " +
-		"'No pending round found'. Live data uses null, which works. Treat an empty map like null, then remove this Skip.")
-
 	bot := newTestBot(t, signupsClosed) // pending is {} here
 	d := newFakeDiscord()
 
@@ -401,10 +397,6 @@ func contains(list interface{}, want string) bool {
 }
 
 func TestRoundPostSavesTheNewRoundNumberToDisk(t *testing.T) {
-	t.Skip("known bug: /round post raises current_round in metadata but saves only season.json, " +
-		"so metadata.json on disk still says round 0 until shutdown. A crash in between leaves the files disagreeing. " +
-		"Fix by saving with saveFiles(metadataFile, seasonFile), then remove this Skip.")
-
 	bot := newTestBot(t, signupsClosed)
 	d := newFakeDiscord()
 	bot.handleRound(d, organizerRound(bot, "new"))

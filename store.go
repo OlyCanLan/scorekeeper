@@ -215,3 +215,60 @@ func saveAllData() error {
 	log.Println("All data saved to .json")
 	return nil
 }
+
+// newSeasonPlayer returns the season.json entry for a player who has just
+// signed up for the season in the given role ("battler" or "jammer").
+//
+// Every number is a float64, because that is what encoding/json produces when
+// the file is read back. Handlers such as /round close read these with
+// .(float64), so an int here would make them panic until the bot restarted.
+func newSeasonPlayer(role string) map[string]interface{} {
+	return map[string]interface{}{
+		"active": true,
+		"decklist": map[string]interface{}{
+			"url":      "Not Submitted",
+			"name":     "",
+			"approved": false,
+		},
+		"dropped":      false,
+		"pairings":     []interface{}{},
+		"opponents":    []interface{}{},
+		"received_bye": false,
+		"role":         role,
+		"standings": map[string]interface{}{
+			"points":                float64(0),
+			"wins":                  float64(0),
+			"losses":                float64(0),
+			"game_wins":             float64(0),
+			"game_losses":           float64(0),
+			"wins_nonbounty":        float64(0),
+			"losses_nonbounty":      float64(0),
+			"game_wins_nonbounty":   float64(0),
+			"game_losses_nonbounty": float64(0),
+		},
+	}
+}
+
+// newHistoryPlayer returns the players.json entry for a player who is new to
+// the league. The numbers are float64 for the same reason as in
+// newSeasonPlayer: /league new-season adds the season's results to them.
+func newHistoryPlayer(nickname string) map[string]interface{} {
+	return map[string]interface{}{
+		"discord_nickname": nickname,
+		"historical_record": map[string]interface{}{
+			"game_losses":           float64(0),
+			"game_wins":             float64(0),
+			"losses":                float64(0),
+			"wins":                  float64(0),
+			"wins_nonbounty":        float64(0),
+			"losses_nonbounty":      float64(0),
+			"game_wins_nonbounty":   float64(0),
+			"game_losses_nonbounty": float64(0),
+		},
+		"last_decklist": map[string]interface{}{
+			"name": "",
+			"url":  "",
+		},
+		"seasons_played": []interface{}{},
+	}
+}
