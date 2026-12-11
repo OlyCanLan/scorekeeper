@@ -18,7 +18,9 @@ var configEnvNames = []string{
 // the developer's real environment or .env cannot leak into the result.
 func clearConfigEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range configEnvNames {
+	// DRY_RUN is deliberately not in configEnvNames, because the tests that set
+	// every name to a placeholder would make it an invalid boolean. Clear it too.
+	for _, name := range append([]string{"DRY_RUN"}, configEnvNames...) {
 		// t.Setenv records the original value and restores it when the test
 		// ends; the Unsetenv then makes the variable genuinely absent.
 		t.Setenv(name, "")
@@ -129,5 +131,76 @@ func TestLoadConfigTreatsEmptyAsMissing(t *testing.T) {
 	_, err := loadConfig()
 	if err == nil || !strings.Contains(err.Error(), "JAMMER_ID") {
 		t.Errorf("error = %v, want one mentioning JAMMER_ID", err)
+	}
+}
+
+func setRequiredConfigEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range configEnvNames {
+		t.Setenv(name, "x")
+	}
+}
+
+func TestLoadConfigDryRunIsOffByDefault(t *testing.T) {
+	clearConfigEnv(t)
+	setRequiredConfigEnv(t)
+
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	if cfg.DryRun {
+		t.Error("DryRun = true, want false when DRY_RUN is unset")
+	}
+}
+
+func TestLoadConfigReadsDryRun(t *testing.T) {
+	tests := []struct {
+		value string
+		want  bool
+	}{
+		{"true", true}, {"TRUE", true}, {"1", true}, {"t", true},
+		{"false", false}, {"0", false}, {"", false},
+	}
+	for _, tc := range tests {
+		t.Run("DRY_RUN="+tc.value, func(t *testing.T) {
+			clearConfigEnv(t)
+			setRequiredConfigEnv(t)
+			t.Setenv("DRY_RUN", tc.value)
+
+			cfg, err := loadConfig()
+			if err != nil {
+				t.Fatalf("loadConfig: %v", err)
+			}
+			if cfg.DryRun != tc.want {
+				t.Errorf("DryRun = %v, want %v", cfg.DryRun, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadConfigRejectsADryRunValueThatIsNotABoolean(t *testing.T) {
+	// A typo must stop the bot, not quietly start a real run.
+	for _, bad := range []string{"ture", "yes", "on", "dry"} {
+		t.Run(bad, func(t *testing.T) {
+			clearConfigEnv(t)
+			setRequiredConfigEnv(t)
+			t.Setenv("DRY_RUN", bad)
+
+			_, err := loadConfig()
+			if err == nil || !strings.Contains(err.Error(), "DRY_RUN must be true or false") {
+				t.Errorf("error = %v, want one saying DRY_RUN must be true or false", err)
+			}
+		})
+	}
+}
+
+func TestLoadConfigReportsABadDryRunTogetherWithMissingVariables(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("DRY_RUN", "ture")
+
+	_, err := loadConfig()
+	if err == nil || !strings.Contains(err.Error(), "DISCORD_TOKEN") || !strings.Contains(err.Error(), "DRY_RUN must be true or false") {
+		t.Errorf("error = %v, want both the missing variables and the bad DRY_RUN", err)
 	}
 }

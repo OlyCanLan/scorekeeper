@@ -63,6 +63,9 @@ func main() {
 	}
 	bot := &Bot{cfg: cfg}
 	dataDir = cfg.DataDir
+	if cfg.DryRun {
+		log.Println("DRY RUN: Discord changes are logged, not made. Replies to commands still go out.")
+	}
 	log.Println("Using data directory:", dataDir)
 
 	// then set up the connection to Discord as the bot
@@ -92,7 +95,7 @@ func main() {
 
 	//Slash command handler.
 	discord.AddHandler(func(session *discordgo.Session, i *discordgo.InteractionCreate) {
-		s := liveDiscord{session} // handlers take the Discord interface
+		s := bot.discord(session) // handlers take the Discord interface; a dry run wraps it
 		//Ensures its a slash command
 		if i.Type != discordgo.InteractionApplicationCommand {
 			return
@@ -122,7 +125,7 @@ func main() {
 	//Button press handler.
 	// CURRENTLY USED FOR: decklist review and round reminders.
 	discord.AddHandler(func(session *discordgo.Session, i *discordgo.InteractionCreate) {
-		s := liveDiscord{session} // handlers take the Discord interface
+		s := bot.discord(session) // handlers take the Discord interface; a dry run wraps it
 		if i.Type != discordgo.InteractionMessageComponent {
 			return
 		}
