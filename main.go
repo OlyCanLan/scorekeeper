@@ -1973,7 +1973,7 @@ func main() {
 
 				//Create the set of pairings (see matchmaking.go)
 				rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-				roundPairings, _, err := pairRound(roundPlayers, rng)
+				roundPairings, rematches, err := pairRound(roundPlayers, rng)
 				if err != nil {
 					replyEphemeral(s, i, fmt.Sprintf("Round pairing generation failed: %v", err))
 					botData.Mutex.Unlock()
@@ -2019,6 +2019,18 @@ func main() {
 						Name:   fmt.Sprintf("Match %d", pairing.Table),
 						Value:  value,
 						Inline: false,
+					})
+				}
+
+				//Warn the organizer about any forced rematches
+				if len(rematches) > 0 {
+					var lines []string
+					for _, r := range rematches {
+						lines = append(lines, fmt.Sprintf("<@%s> vs <@%s>", r.Player1, r.Player2))
+					}
+					fields = append(fields, &discordgo.MessageEmbedField{
+						Name:  "⚠️ Rematches (no alternative found)",
+						Value: strings.Join(lines, "\n"),
 					})
 				}
 
