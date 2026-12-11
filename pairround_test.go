@@ -121,7 +121,7 @@ func TestPairRoundReportsForcedRematch(t *testing.T) {
 		t.Fatalf("got %d pairings and %d rematches, want 1 and 1", len(pairings), len(rematches))
 	}
 	r := rematches[0]
-	if !((r.Player1 == "a" && r.Player2 == "b") || (r.Player1 == "b" && r.Player2 == "a")) {
+	if (r.Player1 != "a" || r.Player2 != "b") && (r.Player1 != "b" || r.Player2 != "a") {
 		t.Fatalf("rematch names the wrong players: %+v", r)
 	}
 }
