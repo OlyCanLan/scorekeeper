@@ -1,6 +1,12 @@
 package main
 
-import "math/bits"
+import (
+	"errors"
+	"fmt"
+	"math/bits"
+	"math/rand/v2"
+	"sort"
+)
 
 // minCostPerfectMatching pairs up every vertex at the lowest total cost.
 // cost is a symmetric n×n matrix (n even). partner[i] is the vertex that
@@ -128,4 +134,82 @@ func pairCost(a, b RoundPlayer) int64 {
 		cost += secondByePenalty
 	}
 	return cost
+}
+
+// Rematch names two players who have already met but are being paired again
+// because no better arrangement existed.
+type Rematch struct{ Player1, Player2 string }
+
+// maxMatchVertices is the largest field the matcher handles, counting the
+// phantom bye. Its table has 2^n entries, which is about 38 MB at 22.
+const maxMatchVertices = 22
+
+// pairRound pairs the players for a round. Players with similar points are
+// paired together; rematches and repeat byes are avoided where possible.
+//
+// It returns one RoundPairing per table, in rank order, with the bye (if the
+// field is odd) as the last table. Any rematch it was forced to allow is
+// reported in the second return value so the caller can warn the organizer.
+// The input slice is not modified. rng breaks ties between equal players, so
+// a seeded rng gives reproducible pairings.
+func pairRound(players []RoundPlayer, rng *rand.Rand) ([]RoundPairing, []Rematch, error) {
+	if len(players) < 2 {
+		return nil, nil, errors.New("need at least 2 active players to pair a round")
+	}
+
+	// Rank by points, highest first. Shuffling first and then sorting stably
+	// makes ties break randomly (round 1 is all ties) but reproducibly.
+	ranked := append([]RoundPlayer(nil), players...)
+	rng.Shuffle(len(ranked), func(i, j int) { ranked[i], ranked[j] = ranked[j], ranked[i] })
+	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].Points > ranked[j].Points })
+
+	// With an odd field, add a phantom opponent for the bye. Its points equal
+	// the lowest in the field, so the bye is cheapest for the lowest-ranked player.
+	if len(ranked)%2 == 1 {
+		ranked = append(ranked, RoundPlayer{ID: byeID, Points: ranked[len(ranked)-1].Points})
+	}
+
+	n := len(ranked)
+	if n > maxMatchVertices {
+		return nil, nil, fmt.Errorf("too many players for the pairing engine (%d, max %d)", len(players), maxMatchVertices)
+	}
+
+	cost := make([][]int64, n)
+	for i := range cost {
+		cost[i] = make([]int64, n)
+		for j := range cost[i] {
+			if i != j {
+				cost[i][j] = pairCost(ranked[i], ranked[j])
+			}
+		}
+	}
+	partner := minCostPerfectMatching(cost)
+
+	// Turn the matching into tables, in rank order. The higher-ranked player
+	// of each pair is Player1.
+	var pairings []RoundPairing
+	var rematches []Rematch
+	var bye *RoundPairing
+	for i := 0; i < n; i++ {
+		j := partner[i]
+		if j < i {
+			continue // this pair was already handled from its other side
+		}
+		a, b := ranked[i], ranked[j]
+		if b.ID == byeID {
+			bye = &RoundPairing{Player1: a.ID, Bye: true}
+			continue
+		}
+		if havePlayed(a, b) {
+			rematches = append(rematches, Rematch{Player1: a.ID, Player2: b.ID})
+		}
+		pairings = append(pairings, RoundPairing{Table: len(pairings) + 1, Player1: a.ID, Player2: b.ID})
+	}
+
+	// The bye always takes the last table.
+	if bye != nil {
+		bye.Table = len(pairings) + 1
+		pairings = append(pairings, *bye)
+	}
+	return pairings, rematches, nil
 }
