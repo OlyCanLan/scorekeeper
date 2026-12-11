@@ -70,3 +70,19 @@ func minCostPerfectMatching(cost [][]int64) []int {
 	}
 	return partner
 }
+
+// havePlayed reports whether a and b have been paired before, checking both
+// players' histories.
+func havePlayed(a, b RoundPlayer) bool {
+	for _, id := range a.Pairings {
+		if id == b.ID {
+			return true
+		}
+	}
+	for _, id := range b.Pairings {
+		if id == a.ID {
+			return true
+		}
+	}
+	return false
+}
