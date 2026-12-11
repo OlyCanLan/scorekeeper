@@ -23,7 +23,7 @@ func TestLeagueCommandsAreRefusedForNonOrganizers(t *testing.T) {
 			d := newFakeDiscord()
 			wasOpen := seasonMeta()["signups"]
 
-			bot.handleLeague(d, leagueCmd(bot, "1001", []string{bot.cfg.BattlerRoleID}, sub, stringOpt("date", "01-15-2026")))
+			bot.handleLeague(d, leagueCmd(bot, "1001", []string{bot.cfg.BattlerRoleID}, sub, stringOpt("start-date", "01-15-2026")))
 
 			if r := d.ephemeralReplies(); len(r) != 1 || !strings.Contains(r[0], "Only admins/organizers") {
 				t.Errorf("replies = %q, want the organizers-only refusal", r)
@@ -147,7 +147,7 @@ var newSeasonStage = fixtureStage{
 }
 
 func newSeasonCmd(bot *Bot, date string) *discordgo.InteractionCreate {
-	return leagueCmd(bot, "org", organizerRoles(bot), "new-season", stringOpt("date", date))
+	return leagueCmd(bot, "org", organizerRoles(bot), "new-season", stringOpt("start-date", date))
 }
 
 func TestNewSeasonIsRefusedWhileSignupsAreOpen(t *testing.T) {

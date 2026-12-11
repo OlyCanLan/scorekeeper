@@ -137,7 +137,7 @@ func TestResultRejectsABountyThatWasAlreadyReported(t *testing.T) {
 		bot, d := activeRoundThree(t)
 		before := matchCount()
 
-		bot.handleResult(d, resultCmd(bot, tc.winner, tc.loser, "3-0", true))
+		bot.handleResult(d, resultCmd(bot, tc.winner, tc.loser, "2-0", true))
 
 		r := d.ephemeralReplies()
 		if len(r) != 1 || !strings.Contains(r[0], "already submitted") || !strings.Contains(r[0], "S08-017") {

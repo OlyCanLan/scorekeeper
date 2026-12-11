@@ -438,3 +438,11 @@ func addMissingStatFields() {
 
 // itoa formats a player number as the string ID used in the data files.
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// intOpt is an integer option. discordgo decodes JSON numbers as float64, so
+// the value is stored that way, as it would arrive from Discord.
+func intOpt(name string, value int) *discordgo.ApplicationCommandInteractionDataOption {
+	return &discordgo.ApplicationCommandInteractionDataOption{
+		Name: name, Type: discordgo.ApplicationCommandOptionInteger, Value: float64(value),
+	}
+}
