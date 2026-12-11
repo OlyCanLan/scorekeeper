@@ -1937,6 +1937,7 @@ func main() {
 						ID:          playerID,
 						Wins:        int(playerData["standings"].(map[string]interface{})["wins"].(float64)),
 						Losses:      int(playerData["standings"].(map[string]interface{})["losses"].(float64)),
+						Points:      int(playerData["standings"].(map[string]interface{})["points"].(float64)),
 						Pairings:    pairings,
 						ReceivedBye: playerData["received_bye"].(bool),
 					})
