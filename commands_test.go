@@ -14,25 +14,7 @@ import (
 
 // schemaOf lists, for every command, its subcommands and options as
 // "name" or "sub/option" strings.
-func schemaOf() map[string][]string {
-	out := map[string][]string{}
-	for _, c := range commands {
-		var parts []string
-		for _, o := range c.Options {
-			if o.Type == discordgo.ApplicationCommandOptionSubCommand {
-				parts = append(parts, o.Name)
-				for _, so := range o.Options {
-					parts = append(parts, o.Name+"/"+so.Name)
-				}
-				continue
-			}
-			parts = append(parts, o.Name)
-		}
-		sort.Strings(parts)
-		out[c.Name] = parts
-	}
-	return out
-}
+func schemaOf() map[string][]string { return commandShape(commands) }
 
 func TestSlashCommandSchemaMatchesWhatTheHandlersExpect(t *testing.T) {
 	want := map[string][]string{

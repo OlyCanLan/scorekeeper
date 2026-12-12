@@ -42,6 +42,11 @@ type RoundPairing struct {
 //Chat handler -> const prefix string = "!skbot"
 
 func main() {
+	// `go run . canary` checks the test server instead of starting the bot
+	if len(os.Args) > 1 && os.Args[1] == "canary" {
+		os.Exit(runCanaryCommand())
+	}
+
 	// start by loading things like API tokens from the .env file
 	// ENV_FILE picks a different file, such as .env.test for a test server
 	envFile := os.Getenv("ENV_FILE")

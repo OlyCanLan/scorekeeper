@@ -49,6 +49,12 @@ type fakeDiscord struct {
 
 	failOn map[string]error // method name -> error to return
 
+	// canned data for the server checks the canary makes
+	roles      []*discordgo.Role
+	channels   map[string]*discordgo.Channel
+	perms      map[string]int64 // the bot's permissions per channel; missing means all of them
+	registered []*discordgo.ApplicationCommand
+
 	// what the handler did
 	responses   []*discordgo.InteractionResponse
 	edits       []*discordgo.WebhookEdit
@@ -65,6 +71,8 @@ func newFakeDiscord() *fakeDiscord {
 		users:    map[string]*discordgo.User{},
 		messages: map[string]*discordgo.Message{},
 		failOn:   map[string]error{},
+		channels: map[string]*discordgo.Channel{},
+		perms:    map[string]int64{},
 	}
 }
 
@@ -415,27 +423,6 @@ func buttonInteraction(userID, customID, channelID string, msg *discordgo.Messag
 // organizerRoles is the role list of an organizer, for building interactions.
 func organizerRoles(bot *Bot) []string { return []string{bot.cfg.OrganizerRoleID} }
 
-// addMissingStatFields fills in the bounty/non-bounty stat fields that the
-// older testing/ fixtures lack. Handlers such as /league new-season read
-// them directly, so without this they would panic on the fixture data.
-func addMissingStatFields() {
-	zeroMissing := func(m map[string]interface{}, keys ...string) {
-		for _, k := range keys {
-			if _, ok := m[k]; !ok {
-				m[k] = float64(0)
-			}
-		}
-	}
-	for _, p := range botData.Season["season_players"].(map[string]interface{}) {
-		zeroMissing(p.(map[string]interface{})["standings"].(map[string]interface{}),
-			"wins_nonbounty", "losses_nonbounty", "game_wins_nonbounty", "game_losses_nonbounty")
-	}
-	for _, p := range botData.Players["players"].(map[string]interface{}) {
-		zeroMissing(p.(map[string]interface{})["historical_record"].(map[string]interface{}),
-			"wins_nonbounty", "losses_nonbounty", "game_wins_nonbounty", "game_losses_nonbounty")
-	}
-}
-
 // itoa formats a player number as the string ID used in the data files.
 func itoa(n int) string { return strconv.Itoa(n) }
 
@@ -445,4 +432,74 @@ func intOpt(name string, value int) *discordgo.ApplicationCommandInteractionData
 	return &discordgo.ApplicationCommandInteractionDataOption{
 		Name: name, Type: discordgo.ApplicationCommandOptionInteger, Value: float64(value),
 	}
+}
+
+// ---------------------------------------------------------------------------
+// the extra read-only calls the canary makes (canaryAPI)
+
+func (f *fakeDiscord) GuildRoles(string, ...discordgo.RequestOption) ([]*discordgo.Role, error) {
+	if err := f.failOn["GuildRoles"]; err != nil {
+		return nil, err
+	}
+	return f.roles, nil
+}
+
+func (f *fakeDiscord) Channel(channelID string, _ ...discordgo.RequestOption) (*discordgo.Channel, error) {
+	if err := f.failOn["Channel"]; err != nil {
+		return nil, err
+	}
+	ch, ok := f.channels[channelID]
+	if !ok {
+		return nil, fmt.Errorf("fakeDiscord: unknown channel %q", channelID)
+	}
+	return ch, nil
+}
+
+func (f *fakeDiscord) UserChannelPermissions(_, channelID string, _ ...discordgo.RequestOption) (int64, error) {
+	if err := f.failOn["UserChannelPermissions"]; err != nil {
+		return 0, err
+	}
+	if p, ok := f.perms[channelID]; ok {
+		return p, nil
+	}
+	return allPermissions, nil
+}
+
+func (f *fakeDiscord) ApplicationCommands(string, string, ...discordgo.RequestOption) ([]*discordgo.ApplicationCommand, error) {
+	if err := f.failOn["ApplicationCommands"]; err != nil {
+		return nil, err
+	}
+	return f.registered, nil
+}
+
+var _ canaryAPI = (*fakeDiscord)(nil)
+
+// allPermissions is every permission bit the canary looks at.
+const allPermissions = discordgo.PermissionViewChannel | discordgo.PermissionSendMessages |
+	discordgo.PermissionEmbedLinks | discordgo.PermissionMentionEveryone | discordgo.PermissionManageRoles
+
+// canaryUserID is a real member of the healthy server, for the season run.
+const canaryUserID = "9001"
+
+// newHealthyServer is a fake test server set up the way the canary expects:
+// the bot's role sits above the roles it hands out, every channel exists and
+// is postable, all slash commands are registered, and the canary user is a member.
+func newHealthyServer() (*fakeDiscord, Config) {
+	cfg := testConfig()
+	f := newFakeDiscord()
+	f.users["@me"] = &discordgo.User{ID: f.botID, Username: "canary-bot"}
+	f.roles = []*discordgo.Role{
+		{ID: "role-bot", Name: "Scorekeeper", Position: 10},
+		{ID: cfg.BattlerRoleID, Name: "Battler", Position: 3},
+		{ID: cfg.JammerRoleID, Name: "Jammer", Position: 2},
+		{ID: cfg.OrganizerRoleID, Name: "Organizer", Position: 5},
+		{ID: cfg.InactiveRoleID, Name: "Past Player", Position: 1},
+	}
+	f.addMember(f.botID, "role-bot")
+	f.addMember(canaryUserID)
+	for _, id := range []string{cfg.AdminChannelID, cfg.BountyChannelID, cfg.MatchesChannelID, cfg.SeasonChannelID} {
+		f.channels[id] = &discordgo.Channel{ID: id, Name: "chan-" + id, GuildID: cfg.GuildID}
+	}
+	f.registered = commands
+	return f, cfg
 }

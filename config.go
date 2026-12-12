@@ -5,6 +5,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/joho/godotenv"
 )
 
 // Config holds the settings the bot reads from its environment, normally a
@@ -99,4 +101,13 @@ func loadConfig() (Config, error) {
 		return Config{}, badDryRun
 	}
 	return cfg, nil
+}
+
+// loadEnvFile loads the settings in the named env file (normally .env) into
+// the environment. Variables that are already set keep their values.
+func loadEnvFile(path string) error {
+	if err := godotenv.Load(path); err != nil {
+		return fmt.Errorf("cannot load %s: %w", path, err)
+	}
+	return nil
 }
