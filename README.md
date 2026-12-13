@@ -1,5 +1,46 @@
-# olycanlan
+# Scorekeeper
 Discord bot to help manage the Olympia Canadian Highlander League
+
+## Local setup
+
+Install Go 1.26 and Hugo Extended (CI uses Hugo 0.160.0), then initialize the theme submodule from the repository root:
+
+```sh
+git submodule update --init --recursive
+```
+
+### Run the Discord bot
+
+Create a `.env` file in the repository root. Generate `DISCORD_TOKEN` in the Discord Developer Portal, invite the bot to a test server, and use that server’s guild, role, and channel IDs:
+
+```dotenv
+DISCORD_TOKEN=
+GUILD_ID=
+BATTLER_ID=
+JAMMER_ID=
+INACTIVE_ID=
+ORGANIZER_ID=
+ADMIN_CHNL_ID=
+BOUNTY_CHNL_ID=
+MATCHES_CHNL_ID=
+SEASON_CHNL_ID=
+```
+
+Keep `.env` local and fill in `GUILD_ID` for the test server so command registration stays scoped to it. Start the bot from the repository root, where it can find `.env` and the `site/data/` files:
+
+```sh
+go run .
+```
+
+### Preview the site
+
+The site reads JSON from `site/data/`, so you can preview it independently of the bot:
+
+```sh
+hugo server --source site
+```
+
+Open <http://localhost:1313/> while the server is running.
 
 ## Function List
 - **Match Reporting.** Intake messages from a channel, parse the match participants, the match record, and match type (bounty, non-bounty first, non-bounty repeated). Assign points to match participants.
@@ -8,7 +49,7 @@ Discord bot to help manage the Olympia Canadian Highlander League
 - **Manage League Signups.** Intake signups (no system currently, emotes?) for league. For participants gather/maintain decklists (possible to QA for points??). 
 - **General League Announcements.** Including semi-regular point announcement, and standings at the end. Winner(s) announcement. Share decklists once league is finished.
 
-## Slash Commands Heirarchy
+## Slash Command Hierarchy
 Finished 🟩 | Developed 🟨 | Nonstarted 🟥
 
 ### **PLAYER COMMANDS**
