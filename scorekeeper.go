@@ -1,3 +1,9 @@
+// Command scorekeeper is the Discord bot for the Olympia Canadian Highlander
+// League. It runs signups, round pairings and match reporting, and keeps its
+// state in JSON files that the league website reads.
+//
+// To test it without the production server, see docs/testing.md: go test,
+// DRY_RUN=true, and `go run . canary`.
 package main
 
 import (

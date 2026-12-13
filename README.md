@@ -1,6 +1,10 @@
 # olycanlan
 Discord bot to help manage the Olympia Canadian Highlander League
 
+## Testing
+
+You can test the bot without the production server. See [docs/testing.md](docs/testing.md) for `go test`, dry-run mode and the `canary` command.
+
 ## Function List
 - **Match Reporting.** Intake messages from a channel, parse the match participants, the match record, and match type (bounty, non-bounty first, non-bounty repeated). Assign points to match participants.
   - Ideal scenario is it would write these results to a publically viewable spreadsheet (e.g. google sheet) that can also maintain long term win/loss records of players, deck archetypes, etc.
