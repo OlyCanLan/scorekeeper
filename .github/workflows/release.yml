@@ -1,0 +1,45 @@
+name: Release
+
+# Builds Raspberry Pi binaries when a version tag is pushed (e.g. v1.0.0)
+# and attaches them to a GitHub Release.
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v4
+      with:
+        go-version: '1.26'
+
+    - name: Test
+      run: go test ./...
+
+    - name: Build
+      env:
+        CGO_ENABLED: "0"
+        GOOS: linux
+      run: |
+        mkdir dist
+        # 64-bit Raspberry Pi OS on a Pi 3 B+: `uname -m` prints aarch64
+        GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/olycanlan-linux-arm64 .
+        # 32-bit Raspberry Pi OS on a Pi 3 B+: `uname -m` prints armv7l
+        GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w" -o dist/olycanlan-linux-armv7 .
+        # x86_64 Linux machines: `uname -m` prints x86_64
+        GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/olycanlan-linux-amd64 .
+        # Windows x86_64
+        GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/olycanlan-windows-amd64.exe .
+        cd dist && sha256sum olycanlan-* > SHA256SUMS
+
+    - name: Publish release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes

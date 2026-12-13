@@ -5,6 +5,75 @@ Discord bot to help manage the Olympia Canadian Highlander League
 
 You can test the bot without the production server. See [docs/testing.md](docs/testing.md) for `go test`, dry-run mode and the `canary` command.
 
+## Running and Deploying
+
+The bot is a single Go program (`package main`). It reads its settings from environment variables and keeps its state in four JSON files.
+
+### Configuration
+Copy `.env.example` to `.env` for local runs. Set `ENV_FILE` to load a different file instead, which is how the service below points at `/etc/olycanlan/env`.
+
+| Variable | Purpose |
+|---|---|
+| `DISCORD_TOKEN`, `GUILD_ID` | Bot token and server |
+| `BATTLER_ID`, `JAMMER_ID`, `ORGANIZER_ID`, `INACTIVE_ID` | Role IDs |
+| `ADMIN_CHNL_ID`, `BOUNTY_CHNL_ID`, `MATCHES_CHNL_ID`, `SEASON_CHNL_ID` | Channel IDs |
+| `DATA_DIR` (optional) | Folder holding `metadata.json`, `players.json`, `matches.json` and `season.json`. Defaults to `site/data`, relative to where the bot is started. |
+
+Running the bot rewrites the data files. For local testing, copy a stage from `testing/` into a git-ignored folder and set `DATA_DIR` to it.
+
+### Releasing
+Push a version tag and the `Release` workflow builds the binaries and attaches them to a GitHub Release:
+
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+It publishes three binaries, plus `SHA256SUMS`. Pick the one that matches `uname -m` on the target machine:
+
+| `uname -m` | Binary | Used for |
+|---|---|---|
+| `armv7l` | `olycanlan-linux-armv7` | Raspberry Pi 3 B+ running 32-bit Raspberry Pi OS |
+| `aarch64` | `olycanlan-linux-arm64` | Raspberry Pi 3 B+ running 64-bit Raspberry Pi OS |
+| `x86_64` | `olycanlan-linux-amd64` | Ordinary Linux PCs and servers |
+| (Windows, 64-bit) | `olycanlan-windows-amd64.exe` | Windows PCs, for local testing or running the bot there |
+
+The Pi 3 B+ can run either OS, so check `uname -m` before downloading. The armv7 binary only runs on a 32-bit OS.
+
+On Windows there is no systemd unit. Put the `.exe` in a folder with a `.env` file (or set the variables yourself) and run it from that folder in a terminal. Closing the window with Ctrl+C makes it save its data before exiting.
+
+### Installing on the Raspberry Pi (one time)
+```
+sudo useradd --system --home /var/lib/olycanlan --create-home olycanlan
+sudo mkdir -p /etc/olycanlan /var/lib/olycanlan/data
+sudo cp .env.example /etc/olycanlan/env      # then fill in the values (from a checkout)
+sudo chmod 600 /etc/olycanlan/env
+sudo cp site/data/*.json /var/lib/olycanlan/data/   # starting state
+sudo chown -R olycanlan: /var/lib/olycanlan
+sudo cp deploy/olycanlan.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable olycanlan
+```
+
+Then install the binary as in the next section.
+
+### Updating
+The commands below use the armv7 binary (substitute the right one for your machine). Only one copy of the bot can use a token at a time, so stop the service before swapping the binary.
+
+```
+gh release download v1.0.1 --repo NonDairyNeutrino/olycanlan --pattern 'olycanlan-linux-armv7' --pattern SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+sudo systemctl stop olycanlan
+sudo install -m 755 olycanlan-linux-armv7 /usr/local/bin/olycanlan
+sudo systemctl start olycanlan
+journalctl -u olycanlan -f        # watch the logs
+```
+
+To roll back, install the previous release the same way. Stopping the service sends SIGTERM, and the bot saves its data before exiting.
+
+### Data and the website
+The Hugo site reads the same JSON files, and they are committed to `trunk`. The unit file keeps live data in `/var/lib/olycanlan/data`, apart from the code. If the site should keep updating, point `DATA_DIR` at the `site/data` folder of a git checkout that the existing commit-and-push job watches, and give the `olycanlan` user write access to it. Deploying a new binary doesn't touch that folder.
+
 ## Function List
 - **Match Reporting.** Intake messages from a channel, parse the match participants, the match record, and match type (bounty, non-bounty first, non-bounty repeated). Assign points to match participants.
   - Ideal scenario is it would write these results to a publically viewable spreadsheet (e.g. google sheet) that can also maintain long term win/loss records of players, deck archetypes, etc.
