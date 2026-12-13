@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -22,7 +23,7 @@ var botData BotData
 
 // functions for loading .json data at bot startup
 func loadMetadata() error {
-	data, err := os.ReadFile("site/data/metadata.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "metadata.json"))
 	if err != nil {
 		return err
 	}
@@ -36,7 +37,7 @@ func loadMetadata() error {
 }
 
 func loadPlayers() error {
-	data, err := os.ReadFile("site/data/players.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "players.json"))
 	if err != nil {
 		return err
 	}
@@ -50,7 +51,7 @@ func loadPlayers() error {
 }
 
 func loadMatches() error {
-	data, err := os.ReadFile("site/data/matches.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "matches.json"))
 	if err != nil {
 		return err
 	}
@@ -64,7 +65,7 @@ func loadMatches() error {
 }
 
 func loadSeason() error {
-	data, err := os.ReadFile("site/data/season.json")
+	data, err := os.ReadFile(filepath.Join(dataDir, "season.json"))
 	if err != nil {
 		return err
 	}
@@ -77,8 +78,14 @@ func loadSeason() error {
 	return nil
 }
 
-// dataDir is the folder holding the live JSON files shared with the Hugo site.
-const dataDir = "site/data"
+// defaultDataDir is where the live JSON files shared with the Hugo site live.
+// It is relative, so the bot must be run from the repo root unless DATA_DIR
+// says otherwise.
+const defaultDataDir = "site/data"
+
+// dataDir is the folder the bot loads and saves its JSON files in. main sets
+// it from Config.DataDir before anything is read.
+var dataDir = defaultDataDir
 
 // dataFile is one of the JSON files in dataDir that the bot saves.
 type dataFile struct {
@@ -207,4 +214,61 @@ func saveAllData() error {
 	}
 	log.Println("All data saved to .json")
 	return nil
+}
+
+// newSeasonPlayer returns the season.json entry for a player who has just
+// signed up for the season in the given role ("battler" or "jammer").
+//
+// Every number is a float64, because that is what encoding/json produces when
+// the file is read back. Handlers such as /round close read these with
+// .(float64), so an int here would make them panic until the bot restarted.
+func newSeasonPlayer(role string) map[string]interface{} {
+	return map[string]interface{}{
+		"active": true,
+		"decklist": map[string]interface{}{
+			"url":      "Not Submitted",
+			"name":     "",
+			"approved": false,
+		},
+		"dropped":      false,
+		"pairings":     []interface{}{},
+		"opponents":    []interface{}{},
+		"received_bye": false,
+		"role":         role,
+		"standings": map[string]interface{}{
+			"points":                float64(0),
+			"wins":                  float64(0),
+			"losses":                float64(0),
+			"game_wins":             float64(0),
+			"game_losses":           float64(0),
+			"wins_nonbounty":        float64(0),
+			"losses_nonbounty":      float64(0),
+			"game_wins_nonbounty":   float64(0),
+			"game_losses_nonbounty": float64(0),
+		},
+	}
+}
+
+// newHistoryPlayer returns the players.json entry for a player who is new to
+// the league. The numbers are float64 for the same reason as in
+// newSeasonPlayer: /league new-season adds the season's results to them.
+func newHistoryPlayer(nickname string) map[string]interface{} {
+	return map[string]interface{}{
+		"discord_nickname": nickname,
+		"historical_record": map[string]interface{}{
+			"game_losses":           float64(0),
+			"game_wins":             float64(0),
+			"losses":                float64(0),
+			"wins":                  float64(0),
+			"wins_nonbounty":        float64(0),
+			"losses_nonbounty":      float64(0),
+			"game_wins_nonbounty":   float64(0),
+			"game_losses_nonbounty": float64(0),
+		},
+		"last_decklist": map[string]interface{}{
+			"name": "",
+			"url":  "",
+		},
+		"seasons_played": []interface{}{},
+	}
 }

@@ -1,3 +1,9 @@
+// Command scorekeeper is the Discord bot for the Olympia Canadian Highlander
+// League. It runs signups, round pairings and match reporting, and keeps its
+// state in JSON files that the league website reads.
+//
+// To test it without the production server, see docs/testing.md: go test,
+// DRY_RUN=true, and `go run . canary`.
 package main
 
 import (
@@ -42,8 +48,18 @@ type RoundPairing struct {
 //Chat handler -> const prefix string = "!skbot"
 
 func main() {
+	// `go run . canary` checks the test server instead of starting the bot
+	if len(os.Args) > 1 && os.Args[1] == "canary" {
+		os.Exit(runCanaryCommand())
+	}
+
 	// start by loading things like API tokens from the .env file
-	err := godotenv.Load()
+	// ENV_FILE picks a different file, such as .env.test for a test server
+	envFile := os.Getenv("ENV_FILE")
+	if envFile == "" {
+		envFile = ".env"
+	}
+	err := godotenv.Load(envFile)
 	if err != nil {
 		log.Fatalln("Error loading enironment variables:", err)
 	} else {
@@ -57,6 +73,11 @@ func main() {
 		log.Fatalln("Error in configuration:", err)
 	}
 	bot := &Bot{cfg: cfg}
+	dataDir = cfg.DataDir
+	if cfg.DryRun {
+		log.Println("DRY RUN: Discord changes are logged, not made. Replies to commands still go out.")
+	}
+	log.Println("Using data directory:", dataDir)
 
 	// then set up the connection to Discord as the bot
 	discord, err := discordgo.New("Bot " + cfg.DiscordToken)
@@ -84,7 +105,8 @@ func main() {
 	//SLASH COMMAND DEVELOPMENT
 
 	//Slash command handler.
-	discord.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	discord.AddHandler(func(session *discordgo.Session, i *discordgo.InteractionCreate) {
+		s := bot.discord(session) // handlers take the Discord interface; a dry run wraps it
 		//Ensures its a slash command
 		if i.Type != discordgo.InteractionApplicationCommand {
 			return
@@ -113,7 +135,8 @@ func main() {
 
 	//Button press handler.
 	// CURRENTLY USED FOR: decklist review and round reminders.
-	discord.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	discord.AddHandler(func(session *discordgo.Session, i *discordgo.InteractionCreate) {
+		s := bot.discord(session) // handlers take the Discord interface; a dry run wraps it
 		if i.Type != discordgo.InteractionMessageComponent {
 			return
 		}

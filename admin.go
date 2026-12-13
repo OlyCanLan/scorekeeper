@@ -11,7 +11,7 @@ import (
 
 // handleAdmin handles the /admin slash command and its subcommands.
 // Admin commands. Edit player data and match data
-func (b *Bot) handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdmin(s Discord, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
@@ -50,13 +50,13 @@ func (b *Bot) handleAdmin(s *discordgo.Session, i *discordgo.InteractionCreate) 
 
 // handleAdminPlayerSignup handles /admin player-signup.
 // Admin version of signup for selected player
-func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerSignup(s Discord, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
 	//Player
-	player := subOptions[0].UserValue(s)
+	player := optionUser(s, subOptions[0])
 
 	//Role
 	role := subOptions[1].StringValue()
@@ -111,26 +111,7 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 		} else {
 
 			//New player to season -> create fresh entry
-			seasonPlayers[player.ID] = map[string]interface{}{
-				"active": true,
-				"decklist": map[string]interface{}{
-					"url":      "Not Submitted",
-					"name":     "",
-					"approved": false,
-				},
-				"dropped":      false,
-				"pairings":     []interface{}{},
-				"opponents":    []interface{}{},
-				"received_bye": false,
-				"role":         "battler",
-				"standings": map[string]interface{}{
-					"points":      0,
-					"wins":        0,
-					"losses":      0,
-					"game_wins":   0,
-					"game_losses": 0,
-				},
-			}
+			seasonPlayers[player.ID] = newSeasonPlayer("battler")
 
 		}
 
@@ -158,20 +139,7 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 		} else {
 
 			//New player to league overall -> create fresh entry
-			playersHistory[player.ID] = map[string]interface{}{
-				"discord_nickname": nickname,
-				"historical_record": map[string]interface{}{
-					"game_losses": 0,
-					"game_wins":   0,
-					"losses":      0,
-					"wins":        0,
-				},
-				"last_decklist": map[string]interface{}{
-					"name": "",
-					"url":  "",
-				},
-				"seasons_played": []interface{}{},
-			}
+			playersHistory[player.ID] = newHistoryPlayer(nickname)
 
 		}
 
@@ -233,26 +201,7 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 		} else {
 
 			//New player to season -> create fresh entry
-			seasonPlayers[player.ID] = map[string]interface{}{
-				"active": true,
-				"decklist": map[string]interface{}{
-					"url":      "Not Submitted",
-					"name":     "",
-					"approved": false,
-				},
-				"dropped":      false,
-				"pairings":     []interface{}{},
-				"opponents":    []interface{}{},
-				"received_bye": false,
-				"role":         "jammer",
-				"standings": map[string]interface{}{
-					"points":      0,
-					"wins":        0,
-					"losses":      0,
-					"game_wins":   0,
-					"game_losses": 0,
-				},
-			}
+			seasonPlayers[player.ID] = newSeasonPlayer("jammer")
 
 		}
 
@@ -280,20 +229,7 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 		} else {
 
 			//New player to league overall -> create fresh entry
-			playersHistory[player.ID] = map[string]interface{}{
-				"discord_nickname": nickname,
-				"historical_record": map[string]interface{}{
-					"game_losses": 0,
-					"game_wins":   0,
-					"losses":      0,
-					"wins":        0,
-				},
-				"last_decklist": map[string]interface{}{
-					"name": "",
-					"url":  "",
-				},
-				"seasons_played": []interface{}{},
-			}
+			playersHistory[player.ID] = newHistoryPlayer(nickname)
 
 		}
 
@@ -319,13 +255,13 @@ func (b *Bot) handleAdminPlayerSignup(s *discordgo.Session, i *discordgo.Interac
 
 // handleAdminPlayerDecklist handles /admin player-decklist.
 // Admin verion of decklist submission.
-func (b *Bot) handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerDecklist(s Discord, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
 	//Player
-	player := subOptions[0].UserValue(s)
+	player := optionUser(s, subOptions[0])
 
 	//decklist & name
 	url := subOptions[1].StringValue()
@@ -379,13 +315,13 @@ func (b *Bot) handleAdminPlayerDecklist(s *discordgo.Session, i *discordgo.Inter
 
 // handleAdminPlayerDrop handles /admin player-drop.
 // Admin version of drop for selected player
-func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerDrop(s Discord, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
 	//Player
-	player := subOptions[0].UserValue(s)
+	player := optionUser(s, subOptions[0])
 
 	//upkeep initializations
 	guildMember, _ := s.GuildMember(i.GuildID, player.ID)
@@ -456,13 +392,13 @@ func (b *Bot) handleAdminPlayerDrop(s *discordgo.Session, i *discordgo.Interacti
 
 // handleAdminPlayerPoints handles /admin player-points.
 // Manually modifies points of a specified player
-func (b *Bot) handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerPoints(s Discord, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
 	//Player
-	player := subOptions[0].UserValue(s)
+	player := optionUser(s, subOptions[0])
 
 	//Points
 	newPoints := float64(subOptions[1].IntValue())
@@ -538,13 +474,13 @@ func (b *Bot) handleAdminPlayerPoints(s *discordgo.Session, i *discordgo.Interac
 
 // handleAdminPlayerInfo handles /admin player-info.
 // Generates player info for a specified player
-func (b *Bot) handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminPlayerInfo(s Discord, i *discordgo.InteractionCreate) {
 
 	//Gather info submitted in command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
 	//Player
-	player := subOptions[0].UserValue(s)
+	player := optionUser(s, subOptions[0])
 
 	//Get Player data
 	botData.Mutex.Lock()
@@ -668,7 +604,7 @@ func (b *Bot) handleAdminPlayerInfo(s *discordgo.Session, i *discordgo.Interacti
 
 // handleAdminMatchEdit handles /admin match-edit.
 // Allows revision of a match's data using its matchID.
-func (b *Bot) handleAdminMatchEdit(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminMatchEdit(s Discord, i *discordgo.InteractionCreate) {
 	//collect options data submitted by command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 
@@ -714,9 +650,9 @@ func (b *Bot) handleAdminMatchEdit(s *discordgo.Session, i *discordgo.Interactio
 	for _, opt := range subOptions {
 		switch opt.Name {
 		case "winner":
-			winnerRev = opt.UserValue(s).ID
+			winnerRev = optionUser(s, opt).ID
 		case "loser":
-			loserRev = opt.UserValue(s).ID
+			loserRev = optionUser(s, opt).ID
 		case "result":
 			resultRev = opt.StringValue()
 		case "bounty":
@@ -813,7 +749,7 @@ func (b *Bot) handleAdminMatchEdit(s *discordgo.Session, i *discordgo.Interactio
 
 // handleAdminMatchDelete handles /admin match-delete.
 // Removes a match from the matches data using its matchID.
-func (b *Bot) handleAdminMatchDelete(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleAdminMatchDelete(s Discord, i *discordgo.InteractionCreate) {
 	//collect options data submitted by command
 	subOptions := i.ApplicationCommandData().Options[0].Options
 

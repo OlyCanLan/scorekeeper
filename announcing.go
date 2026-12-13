@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -68,7 +70,7 @@ func buildSignupEmbed(seasonNum float64, startDate time.Time) *discordgo.Message
 // Re-renders the signup embed and edits the live announcement message in
 // place. No-ops quietly if no season-open message has been recorded yet
 // (e.g. signups aren't open, or it's an old season from before this existed).
-func (b *Bot) updateSignupEmbed(s *discordgo.Session) {
+func (b *Bot) updateSignupEmbed(s Discord) {
 	botData.Mutex.Lock()
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
 	msgID, ok := metaData["signup_message_id"].(string)
@@ -97,7 +99,7 @@ func (b *Bot) updateSignupEmbed(s *discordgo.Session) {
 }
 
 // handleLeague handles the /league slash command and its subcommands.
-func (b *Bot) handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeague(s Discord, i *discordgo.InteractionCreate) {
 	sub := i.ApplicationCommandData().Options[0].Name
 
 	//role check here for ADMINS only
@@ -124,7 +126,7 @@ func (b *Bot) handleLeague(s *discordgo.Session, i *discordgo.InteractionCreate)
 }
 
 // handleDecklistReview handles the approve/reject buttons on a decklist review message.
-func (b *Bot) handleDecklistReview(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleDecklistReview(s Discord, i *discordgo.InteractionCreate) {
 	// Retrieve message data
 	msg, err := s.ChannelMessage(i.ChannelID, i.Message.ID)
 	if err != nil {
@@ -135,7 +137,7 @@ func (b *Bot) handleDecklistReview(s *discordgo.Session, i *discordgo.Interactio
 	if len(msg.Embeds) == 0 {
 		return
 	}
-	if msg.Author.ID != s.State.User.ID {
+	if msg.Author.ID != s.BotUserID() {
 		return
 	}
 	if msg.Embeds[0].Title != "Decklist Review Needed" {
@@ -211,7 +213,7 @@ func (b *Bot) handleDecklistReview(s *discordgo.Session, i *discordgo.Interactio
 }
 
 // handlePostReminder handles the button that posts an unreported-bounty reminder.
-func (b *Bot) handlePostReminder(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handlePostReminder(s Discord, i *discordgo.InteractionCreate) {
 	if i.Message == nil || len(i.Message.Embeds) == 0 {
 		return
 	}
@@ -243,7 +245,7 @@ func (b *Bot) handlePostReminder(s *discordgo.Session, i *discordgo.InteractionC
 }
 
 // handleLeagueOpenSignups handles /league open-signups.
-func (b *Bot) handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueOpenSignups(s Discord, i *discordgo.InteractionCreate) {
 
 	//Read metadata for if league signups are open
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
@@ -274,7 +276,7 @@ func (b *Bot) handleLeagueOpenSignups(s *discordgo.Session, i *discordgo.Interac
 }
 
 // handleLeagueCloseSignups handles /league close-signups.
-func (b *Bot) handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueCloseSignups(s Discord, i *discordgo.InteractionCreate) {
 	//Read metadata for if league signups are open
 	metaData := botData.Metadata["current_season"].(map[string]interface{})
 	signupStatus := metaData["signups"].(bool)
@@ -331,7 +333,7 @@ func (b *Bot) handleLeagueCloseSignups(s *discordgo.Session, i *discordgo.Intera
 }
 
 // handleLeagueNewSeason handles /league new-season.
-func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleLeagueNewSeason(s Discord, i *discordgo.InteractionCreate) {
 	// Acknowledge immediately. This command fetches/updates every guild
 	// member's roles and can take well over Discord's 3-second response
 	// window, so we defer first and edit the response once done.
@@ -475,8 +477,16 @@ func (b *Bot) handleLeagueNewSeason(s *discordgo.Session, i *discordgo.Interacti
 		botData.Mutex.Unlock()
 		return
 	}
+	archiveDir := filepath.Join(dataDir, "archive")
+	// a fresh data directory has no archive folder yet
+	err = os.MkdirAll(archiveDir, 0755)
+	if err != nil {
+		log.Printf("Error creating archive folder: %v", err)
+		botData.Mutex.Unlock()
+		return
+	}
 	err = writeFileAtomic(
-		fmt.Sprintf("site/data/archive/season-%v.json", oldSeasonNum),
+		filepath.Join(archiveDir, fmt.Sprintf("season-%v.json", oldSeasonNum)),
 		data,
 		0644,
 	)

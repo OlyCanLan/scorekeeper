@@ -8,7 +8,7 @@ import (
 
 // Ephemeral reply function.
 // Cleans up the code quite a bit. Does not handle embeds. ALWAYS ephemeral
-func replyEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
+func replyEphemeral(s Discord, i *discordgo.InteractionCreate, message string) {
 	if err := s.InteractionRespond(
 		i.Interaction,
 		&discordgo.InteractionResponse{
@@ -26,7 +26,7 @@ func replyEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, messag
 // Like replyEphemeral, but for use after the interaction has already been
 // deferred with InteractionResponseDeferredChannelMessageWithSource.
 // Edits the deferred response instead of sending an initial one.
-func replyEphemeralDeferred(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
+func replyEphemeralDeferred(s Discord, i *discordgo.InteractionCreate, message string) {
 	if _, err := s.InteractionResponseEdit(
 		i.Interaction,
 		&discordgo.WebhookEdit{
@@ -66,4 +66,18 @@ func filterActiveMatches(matches map[string]interface{}) map[string]interface{} 
 	}
 
 	return filtered
+}
+
+// optionUser returns the user chosen in a slash-command user option. It does
+// what discordgo's own UserValue does (look the user up, and fall back to just
+// the ID if that fails), but through s, so tests can fake the lookup.
+func optionUser(s Discord, o *discordgo.ApplicationCommandInteractionDataOption) *discordgo.User {
+	// With a nil session UserValue makes no network call. It still checks the
+	// option's type and extracts the ID.
+	userID := o.UserValue(nil).ID
+	u, err := s.User(userID)
+	if err != nil {
+		return &discordgo.User{ID: userID}
+	}
+	return u
 }

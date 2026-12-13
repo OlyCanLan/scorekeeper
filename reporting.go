@@ -9,7 +9,7 @@ import (
 )
 
 // handleResult handles the /result slash command.
-func (b *Bot) handleResult(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func (b *Bot) handleResult(s Discord, i *discordgo.InteractionCreate) {
 
 	//check if user is allowed to complete command
 	allowedRoles := []string{
@@ -34,9 +34,9 @@ func (b *Bot) handleResult(s *discordgo.Session, i *discordgo.InteractionCreate)
 	for _, opt := range options {
 		switch opt.Name {
 		case "winner":
-			winner = opt.UserValue(s)
+			winner = optionUser(s, opt)
 		case "loser":
-			loser = opt.UserValue(s)
+			loser = optionUser(s, opt)
 		case "result":
 			result = string(opt.StringValue())
 		case "bounty":
