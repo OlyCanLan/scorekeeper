@@ -10,7 +10,7 @@ You can test the bot without the production server. See [docs/testing.md](docs/t
 The bot is a single Go program (`package main`). It reads its settings from environment variables and keeps its state in four JSON files.
 
 ### Configuration
-Copy `.env.example` to `.env` for local runs. Set `ENV_FILE` to load a different file instead, which is how the service below points at `/etc/olycanlan/env`.
+Copy `.env.example` to `.env` for local runs. Set `ENV_FILE` to load a different file instead, which is how the service below points at `~/.config/olycanlan/env`.
 
 | Variable | Purpose |
 |---|---|
@@ -43,36 +43,43 @@ The Pi 3 B+ can run either OS, so check `uname -m` before downloading. The armv7
 On Windows there is no systemd unit. Put the `.exe` in a folder with a `.env` file (or set the variables yourself) and run it from that folder in a terminal. Closing the window with Ctrl+C makes it save its data before exiting.
 
 ### Installing on the Raspberry Pi (one time)
+The bot runs as a systemd **user** service, so routine deploys need no `sudo`. Use a dedicated account (here `olycanlan`) rather than a personal login, so the bot doesn't run with anyone's shell access and files.
+
+As an admin, once:
 ```
-sudo useradd --system --home /var/lib/olycanlan --create-home olycanlan
-sudo mkdir -p /etc/olycanlan /var/lib/olycanlan/data
-sudo cp .env.example /etc/olycanlan/env      # then fill in the values (from a checkout)
-sudo chmod 600 /etc/olycanlan/env
-sudo cp site/data/*.json /var/lib/olycanlan/data/   # starting state
-sudo chown -R olycanlan: /var/lib/olycanlan
-sudo cp deploy/olycanlan.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable olycanlan
+sudo useradd --create-home olycanlan
+sudo loginctl enable-linger olycanlan     # start at boot, keep running after logout
 ```
 
-Then install the binary as in the next section.
+Then log in as that user (for example `ssh olycanlan@<pi>`, or give it your SSH key). `su` or `sudo -iu` often leaves out the session setup that `systemctl --user` needs, so use a real login. From a checkout of this repo:
+```
+mkdir -p ~/.local/bin ~/.config/olycanlan ~/.config/systemd/user ~/.local/share/olycanlan/data
+cp .env.example ~/.config/olycanlan/env       # then fill in the values
+chmod 600 ~/.config/olycanlan/env
+cp site/data/*.json ~/.local/share/olycanlan/data/    # starting state
+cp deploy/olycanlan.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable olycanlan
+```
+
+Then install the binary as in the next section. If the unit file changes in a later release, copy it again and run `systemctl --user daemon-reload`.
 
 ### Updating
-The commands below use the armv7 binary (substitute the right one for your machine). Only one copy of the bot can use a token at a time, so stop the service before swapping the binary.
+The commands below use the armv7 binary (substitute the right one for your machine) and need no `sudo`. Only one copy of the bot can use a token at a time, so stop the service before swapping the binary.
 
 ```
 gh release download v1.0.1 --repo NonDairyNeutrino/olycanlan --pattern 'olycanlan-linux-armv7' --pattern SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-sudo systemctl stop olycanlan
-sudo install -m 755 olycanlan-linux-armv7 /usr/local/bin/olycanlan
-sudo systemctl start olycanlan
-journalctl -u olycanlan -f        # watch the logs
+systemctl --user stop olycanlan
+install -m 755 olycanlan-linux-armv7 ~/.local/bin/olycanlan
+systemctl --user start olycanlan
+journalctl --user -u olycanlan -f        # watch the logs
 ```
 
-To roll back, install the previous release the same way. Stopping the service sends SIGTERM, and the bot saves its data before exiting.
+To roll back, install the previous release the same way. Stopping the service sends SIGTERM, and the bot saves its data before exiting. The first time, run `systemctl --user start olycanlan` after installing the binary, since `enable` alone doesn't start it.
 
 ### Data and the website
-The Hugo site reads the same JSON files, and they are committed to `trunk`. The unit file keeps live data in `/var/lib/olycanlan/data`, apart from the code. If the site should keep updating, point `DATA_DIR` at the `site/data` folder of a git checkout that the existing commit-and-push job watches, and give the `olycanlan` user write access to it. Deploying a new binary doesn't touch that folder.
+The Hugo site reads the same JSON files, and they are committed to `trunk`. The unit file keeps live data in `~/.local/share/olycanlan/data`, apart from the code. If the site should keep updating, point `DATA_DIR` at the `site/data` folder of a git checkout that the existing commit-and-push job watches. The same user owns it, so no extra permissions are needed. Deploying a new binary doesn't touch that folder.
 
 ## Function List
 - **Match Reporting.** Intake messages from a channel, parse the match participants, the match record, and match type (bounty, non-bounty first, non-bounty repeated). Assign points to match participants.

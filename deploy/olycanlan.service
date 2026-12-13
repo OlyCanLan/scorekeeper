@@ -1,3 +1,5 @@
+# systemd USER unit: install to ~/.config/systemd/user/olycanlan.service and
+# manage with `systemctl --user`. %h is the home directory of the user.
 [Unit]
 Description=Olympia Canadian Highlander League Discord bot
 After=network-online.target
@@ -5,25 +7,17 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=olycanlan
 # Secrets and IDs: see .env.example for the variable names. ENV_FILE tells the
 # bot which file to load instead of ./.env.
-Environment=ENV_FILE=/etc/olycanlan/env
-# Live JSON state. Point this at the data folder of a git checkout if the
+Environment=ENV_FILE=%h/.config/olycanlan/env
+# Live JSON state. Point this at the site/data folder of a git checkout if the
 # website needs the files committed.
-Environment=DATA_DIR=/var/lib/olycanlan/data
-WorkingDirectory=/var/lib/olycanlan
-ExecStart=/usr/local/bin/olycanlan
+Environment=DATA_DIR=%h/.local/share/olycanlan/data
+WorkingDirectory=%h/.local/share/olycanlan
+ExecStart=%h/.local/bin/olycanlan
 # SIGTERM (the default stop signal) makes the bot save its data and exit.
 Restart=on-failure
 RestartSec=10
 
-# Hardening: the bot only needs to write to its data folder.
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-ReadWritePaths=/var/lib/olycanlan
-
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
