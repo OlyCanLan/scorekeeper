@@ -219,6 +219,58 @@ cmd_rollback() {
   echo "rolled back; $SERVICE started"
 }
 
+check_data_name() {
+  local f
+  for f in "${DATA_FILES[@]}"; do
+    if [[ $1 == "$f" ]]; then return 0; fi
+  done
+  die "unknown data file '$1' (use one of: ${DATA_FILES[*]})"
+}
+
+# Print every place in <file> where <needle> is an object key or a field
+# value. "at" is a dotted path that `botctl data set` accepts.
+find_places() {
+  jq --indent 4 --arg id "$2" '
+    . as $root
+    | ( [path(.. | objects | select(has($id))) | . + [$id]]
+      + [path(.. | objects | select([.[]] | any(. == $id)))] )
+    | .[]
+    | {at: (map(tostring) | join(".")), value: (. as $p | $root | getpath($p))}
+  ' "$1"
+}
+
+# data find <text>: text is a nickname (any case), a Discord ID or a match ID.
+cmd_data_find() {
+  [[ $# -eq 1 ]] || die "usage: botctl data find <nickname|id|match-id>"
+  need jq "Install it with: sudo apt install jq"
+  local q=$1 needles=() id f
+  if [[ $q =~ ^S[0-9]+-[0-9]+$ ]]; then
+    needles=("$q")
+  else
+    mapfile -t needles < <(jq -r --arg q "$q" '
+      .players | to_entries[]
+      | select(.key == $q or ((.value.discord_nickname // "") | ascii_downcase) == ($q | ascii_downcase))
+      | .key' "$DATA_DIR/players.json")
+  fi
+  ((${#needles[@]})) || die "nothing found for '$q'"
+  for id in "${needles[@]}"; do
+    echo "######## $id"
+    for f in "${DATA_FILES[@]}"; do
+      echo "== $f.json"
+      find_places "$DATA_DIR/$f.json" "$id"
+    done
+  done
+}
+
+cmd_data() {
+  local sub=${1:-}
+  if (($# > 0)); then shift; fi
+  case $sub in
+    find) cmd_data_find "$@" ;;
+    *) die "usage: botctl data find|edit|set ..." ;;
+  esac
+}
+
 main() {
   local cmd=${1:-}
   if (($# > 0)); then shift; fi
@@ -229,6 +281,7 @@ main() {
     backup) cmd_backup ;;
     update) cmd_update "$@" ;;
     rollback) cmd_rollback ;;
+    data) cmd_data "$@" ;;
     -h | --help | help) usage ;;
     "") usage >&2; exit 2 ;;
     *) echo "botctl: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;

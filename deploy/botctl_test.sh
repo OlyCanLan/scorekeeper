@@ -411,6 +411,50 @@ t_rollback_restores_previous() {
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
 }
 
+# ---- tests: data find ----
+
+t_find_by_nickname_ignores_case() {
+  run data find shannon
+  assert_rc "exit code" 0
+  assert_contains "id" "$OUT" "$P1"
+  assert_contains "player record" "$OUT" '"at": "players.'"$P1"'"'
+  assert_contains "match as winner" "$OUT" '"at": "current_season.matches.S08-001"'
+  assert_contains "pairing" "$OUT" '"at": "rounds.1.pairings.0"'
+  assert_contains "season stats" "$OUT" '"at": "players.'"$P1"'"'
+  assert_not_contains "other player not listed as a needle" "$OUT" "######## $P2"
+}
+
+t_find_by_discord_id() {
+  run data find "$P2"
+  assert_rc "exit code" 0
+  assert_contains "nickname" "$OUT" "Bob"
+}
+
+t_find_by_match_id() {
+  run data find S08-001
+  assert_rc "exit code" 0
+  assert_contains "match" "$OUT" '"at": "current_season.matches.S08-001"'
+  assert_contains "pairing" "$OUT" '"at": "rounds.1.pairings.0"'
+}
+
+t_find_unknown_text() {
+  run data find nobody
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "nothing found for 'nobody'"
+}
+
+t_find_does_not_stop_the_service() {
+  run data find shannon
+  assert_not_called "no stop" "--user stop"
+  [[ ! -d $BOTCTL_BACKUP_DIR ]] || fail "find must not create backups"
+}
+
+t_data_rejects_unknown_subcommand() {
+  run data frob
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "usage: botctl data"
+}
+
 # ---- runner ----
 for fn in $(declare -F | awk '{print $3}' | grep '^t_'); do
   CURRENT=$fn
