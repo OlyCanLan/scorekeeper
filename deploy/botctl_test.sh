@@ -264,6 +264,45 @@ t_logs_rejects_bad_count() {
   assert_contains "message" "$OUT" "-n needs a number"
 }
 
+# ---- tests: backup ----
+
+t_backup_copies_all_four_files() {
+  run backup
+  assert_rc "exit code" 0
+  local dir
+  dir=$(backup_dir)/
+  local f
+  for f in metadata players matches season; do
+    assert_eq "$f copy" "$(sum "$BOTCTL_DATA_DIR/$f.json")" "$(sum "$dir$f.json")"
+  done
+  assert_contains "message" "$OUT" "backed up to"
+}
+
+t_backup_keeps_newest_ten() {
+  local i
+  for i in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    mkdir -p "$BOTCTL_BACKUP_DIR/20200101-0000$i"
+  done
+  run backup
+  assert_rc "exit code" 0
+  assert_eq "count" "10" "$(count "$BOTCTL_BACKUP_DIR")"
+  [[ ! -d $BOTCTL_BACKUP_DIR/20200101-000001 ]] || fail "oldest backup should be pruned"
+  [[ -d $BOTCTL_BACKUP_DIR/20200101-000012 ]] || fail "newest fixture should be kept"
+}
+
+t_backup_does_not_stop_the_service() {
+  run backup
+  assert_not_called "no stop" "--user stop"
+}
+
+t_backup_missing_file_fails_cleanly() {
+  rm "$BOTCTL_DATA_DIR/season.json"
+  run backup
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "season.json not found"
+  [[ ! -d $BOTCTL_BACKUP_DIR ]] || assert_eq "no folder created" "0" "$(count "$BOTCTL_BACKUP_DIR")"
+}
+
 # ---- runner ----
 for fn in $(declare -F | awk '{print $3}' | grep '^t_'); do
   CURRENT=$fn

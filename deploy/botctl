@@ -113,6 +113,33 @@ cmd_logs() {
   journalctl --user -u "$SERVICE" "${args[@]}"
 }
 
+# Keep only the newest KEEP_BACKUPS folders in BACKUP_DIR (names sort by time).
+prune_backups() {
+  local all i n
+  mapfile -t all < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+  n=$((${#all[@]} - KEEP_BACKUPS))
+  for ((i = 0; i < n; i++)); do
+    rm -rf "${BACKUP_DIR:?}/${all[i]}"
+  done
+}
+
+# Copy the data files into a new timestamped folder. Does not stop the bot:
+# it writes each file atomically (temp file plus rename), so a copy never
+# sees a half-written file.
+cmd_backup() {
+  local f dest
+  for f in "${DATA_FILES[@]}"; do
+    [[ -f $DATA_DIR/$f.json ]] || die "backup: $DATA_DIR/$f.json not found"
+  done
+  dest=$BACKUP_DIR/$(date +%Y%m%d-%H%M%S)
+  mkdir -p "$dest"
+  for f in "${DATA_FILES[@]}"; do
+    cp -p "$DATA_DIR/$f.json" "$dest/"
+  done
+  echo "backed up to $dest"
+  prune_backups
+}
+
 main() {
   local cmd=${1:-}
   if (($# > 0)); then shift; fi
@@ -120,6 +147,7 @@ main() {
     start | stop | restart) cmd_service "$cmd" ;;
     status) cmd_status ;;
     logs)   cmd_logs "$@" ;;
+    backup) cmd_backup ;;
     -h | --help | help) usage ;;
     "") usage >&2; exit 2 ;;
     *) echo "botctl: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
