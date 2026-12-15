@@ -46,7 +46,11 @@ case $1 in
     if [[ -n ${STUB_DIES:-} ]]; then echo no > "$STUB_DIR/active"; else echo yes > "$STUB_DIR/active"; fi ;;
   stop) echo no > "$STUB_DIR/active" ;;
   is-active)
-    if [[ $(cat "$STUB_DIR/active") == yes ]]; then echo active; else echo inactive; exit 3; fi ;;
+    case $(cat "$STUB_DIR/active") in
+      yes) echo active ;;
+      activating) echo activating; exit 3 ;;
+      *) echo inactive; exit 3 ;;
+    esac ;;
   show) echo "Mon 2026-12-14 10:00:00 PST" ;;
   show-environment) [[ -z ${STUB_NO_BUS:-} ]] ;;
 esac
@@ -646,6 +650,47 @@ t_set_declined_leaves_file_and_restarts_service() {
   assert_called "stopped" "--user stop olycanlan"
   assert_called "started again" "--user start olycanlan"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
+t_activating_service_is_stopped_for_a_change() {
+  echo activating > "$STUB/active"
+  IN=y run data set season rounds.1.pairings.0.reported true
+  assert_rc "exit code" 0
+  assert_called "stopped" "--user stop olycanlan"
+  assert_called "started again" "--user start olycanlan"
+}
+
+t_edit_trailing_newline_only_is_no_change() {
+  make_editor 'echo >> "$1"'
+  IN=y run data edit players
+  assert_rc "exit code" 0
+  assert_contains "message" "$OUT" "no changes"
+}
+
+t_edit_reformatted_file_shows_only_the_real_change() {
+  make_editor 'jq --indent 2 ".players[\"$P1\"].discord_nickname = \"Shannon2\"" "$1" > "$1.x" && mv "$1.x" "$1"'
+  export P1
+  IN=y run data edit players
+  assert_rc "exit code" 0
+  assert_contains "new value" "$OUT" '+            "discord_nickname": "Shannon2",'
+  assert_not_contains "no format noise" "$OUT" '"metadata": {'
+  assert_eq "format kept" "4 spaces" "$(grep -q '^    "metadata"' "$BOTCTL_DATA_DIR/players.json" && echo '4 spaces')"
+}
+
+t_rollback_removes_stale_prev_version() {
+  echo old-binary > "$BOTCTL_BIN.prev"
+  echo stale > "$BOTCTL_BIN.prev.version"
+  run rollback
+  assert_rc "exit code" 0
+  [[ ! -e $BOTCTL_BIN.prev.version ]] || fail "stale prev.version should be gone"
+}
+
+t_update_removes_stale_prev_version() {
+  echo old-binary > "$BOTCTL_BIN"
+  echo stale > "$BOTCTL_BIN.prev.version"
+  run update v1.0.1 --yes
+  assert_rc "exit code" 0
+  [[ ! -e $BOTCTL_BIN.prev.version ]] || fail "stale prev.version should be gone"
 }
 
 t_set_takes_a_backup_first() {

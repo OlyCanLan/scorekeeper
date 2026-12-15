@@ -21,6 +21,13 @@ die() { echo "botctl: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found. $2"; }
 sc() { systemctl --user "$@"; }
 is_active() { [[ $(sc is-active "$SERVICE" 2>/dev/null || true) == active ]]; }
+# Broader than is_active: a unit that is restarting in a loop still holds the data.
+is_running() {
+  case $(sc is-active "$SERVICE" 2>/dev/null || true) in
+    active | activating | reloading) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 need_session() {
   need systemctl "This machine has no systemd."
@@ -51,7 +58,7 @@ trap cleanup EXIT
 # Stop the service if it is running, and make sure it is started again when
 # botctl exits, whether the command succeeds or fails.
 stop_for_change() {
-  if is_active; then
+  if is_running; then
     echo "stopping $SERVICE..."
     sc stop "$SERVICE"
     RESTART_ON_EXIT=1
@@ -204,6 +211,8 @@ cmd_update() {
   fi
   if [[ -f $BIN.version ]]; then
     mv -f "$BIN.version" "$BIN.prev.version" || die "could not move $BIN.version"
+  else
+    rm -f "$BIN.prev.version" # no version to keep, so do not leave an old one
   fi
   echo "$tag" > "$BIN.version"
 
@@ -286,6 +295,13 @@ mutate_edit() {
   local rc=0
   ${EDITOR:-vi} "$1" || rc=$?
   ((rc == 0)) || die "editor failed (exit $rc); $orig left unchanged"
+  # Save in the bot's format (4 spaces, no trailing newline), like data set.
+  # Invalid JSON is left alone so the caller's validation reports it.
+  local out
+  if jq -e . "$1" >/dev/null 2>&1; then
+    out=$(jq --indent 4 . "$1")
+    printf '%s' "$out" > "$1"
+  fi
 }
 
 # The change step of `data set <file> <path> <value>`. A path segment is an
