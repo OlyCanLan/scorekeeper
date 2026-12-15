@@ -1,0 +1,59 @@
+# deploy
+
+Files for running the bot on a Linux machine such as the Raspberry Pi 3 B+. The project README has the release process and the full update steps. This page covers what is in this folder and how to check it.
+
+## Contents
+
+| File | What it is |
+|---|---|
+| `olycanlan.service` | A systemd **user** unit. It runs the bot as an ordinary user, with no root needed for routine deploys. |
+
+The release binaries are built by `.github/workflows/release.yml`, not by anything in this folder.
+
+## Where things live on the Pi
+
+All paths are under the home directory of the user running the bot (`%h` in the unit file).
+
+| Path | Contents |
+|---|---|
+| `~/.local/bin/olycanlan` | The bot binary, replaced on every deploy |
+| `~/.config/olycanlan/env` | Token and Discord IDs (`chmod 600`). Same variables as `.env.example`. |
+| `~/.local/share/olycanlan/data/` | Live JSON state: `metadata.json`, `players.json`, `matches.json`, `season.json` |
+| `~/.config/systemd/user/olycanlan.service` | A copy of `olycanlan.service` |
+
+A deploy replaces only the binary. Config and data are never touched.
+
+## Setup in short
+
+1. As an admin, create the account and let its services outlive logins:
+   ```
+   sudo useradd --create-home olycanlan
+   sudo loginctl enable-linger olycanlan
+   ```
+2. Log in as that user (`ssh`, not `su`) and create the folders and files listed above.
+3. Copy `olycanlan.service` into `~/.config/systemd/user/`, then run `systemctl --user daemon-reload` and `systemctl --user enable olycanlan`.
+4. Install a release binary and run `systemctl --user start olycanlan`.
+
+The exact commands are in the project README under "Installing on the Raspberry Pi" and "Updating".
+
+## Day-to-day commands
+
+```
+systemctl --user status olycanlan        # is it running?
+systemctl --user restart olycanlan       # stop (saves data) then start
+journalctl --user -u olycanlan -f        # follow the logs
+journalctl --user -u olycanlan -n 100    # last 100 lines
+```
+
+## Changing the unit
+
+Edit `olycanlan.service` in the repo, copy it to `~/.config/systemd/user/` on the Pi, then run `systemctl --user daemon-reload` and `systemctl --user restart olycanlan`. A new binary alone doesn't pick up unit changes.
+
+## Troubleshooting
+
+- **`Failed to connect to bus` from `systemctl --user`:** the shell has no user session. Log in with `ssh` instead of `su` or `sudo -iu`.
+- **The service stops after you log out, or doesn't start at boot:** lingering isn't enabled. Check with `loginctl show-user olycanlan | grep Linger`.
+- **Exits immediately with an error about the env file or settings:** check that `~/.config/olycanlan/env` exists and that every required variable is filled in. The log line says which one is missing.
+- **`Exec format error`:** the binary doesn't match the machine. `uname -m` prints `armv7l` for the `armv7` binary and `aarch64` for the `arm64` one.
+- **Commands fail in Discord but the service looks healthy:** only one process can use a bot token. Make sure no other copy, such as a `go run` on another machine, is still running.
+- **No output from `journalctl --user`:** the user may lack permission to read the journal. Try `sudo journalctl _SYSTEMD_USER_UNIT=olycanlan.service`.
