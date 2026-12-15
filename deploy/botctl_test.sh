@@ -28,6 +28,7 @@ assert_called() { grep -q -- "$2" "$STUB/systemctl.log" 2>/dev/null || fail "$1:
 assert_not_called() { ! grep -q -- "$2" "$STUB/systemctl.log" 2>/dev/null || fail "$1: unexpected systemctl call '$2'"; }
 sum() { sha256sum < "$1" | cut -d' ' -f1; }
 count() { find "$1" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' '; }
+nbackups() { if [[ -d $BOTCTL_BACKUP_DIR ]]; then count "$BOTCTL_BACKUP_DIR"; else echo 0; fi; }
 backup_dir() { find "$BOTCTL_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d | sort | tail -1; }
 
 # Run botctl with $IN on stdin. Sets OUT (stdout+stderr) and RC.
@@ -43,12 +44,13 @@ echo "$*" >> "$STUB_DIR/systemctl.log"
 shift # drop --user
 case $1 in
   start|restart)
+    [[ -z ${STUB_START_FAIL:-} ]] || exit 1
     if [[ -n ${STUB_DIES:-} ]]; then echo no > "$STUB_DIR/active"; else echo yes > "$STUB_DIR/active"; fi ;;
   stop) echo no > "$STUB_DIR/active" ;;
   is-active)
     case $(cat "$STUB_DIR/active") in
       yes) echo active ;;
-      activating) echo activating; exit 3 ;;
+      activating|deactivating) cat "$STUB_DIR/active"; exit 3 ;;
       *) echo inactive; exit 3 ;;
     esac ;;
   show) echo "Mon 2026-12-14 10:00:00 PST" ;;
@@ -183,7 +185,7 @@ setup() {
   export BOTCTL_BIN=$T/bin/olycanlan BOTCTL_DATA_DIR=$T/data
   export BOTCTL_BACKUP_DIR=$T/backups BOTCTL_HEALTH_WAIT=0 BOTCTL_REPO=Test/repo
   export STUB_ARCH=aarch64 EDITOR=true
-  unset STUB_BAD_SUM STUB_DIES STUB_NO_BUS STUB_GH_FAIL
+  unset STUB_START_FAIL STUB_BAD_SUM STUB_DIES STUB_NO_BUS STUB_GH_FAIL
   PATH=$STUB:$ORIG_PATH
   IN=""
   make_stubs
@@ -303,10 +305,38 @@ t_backup_does_not_stop_the_service() {
 }
 
 t_backup_twice_in_a_second_keeps_both() {
+  printf '#!/bin/sh\necho 20300101-000000\n' > "$STUB/date"
+  chmod +x "$STUB/date"
   run backup
   run backup
   assert_rc "exit code" 0
   assert_eq "two folders" "2" "$(count "$BOTCTL_BACKUP_DIR")"
+  [[ -d $BOTCTL_BACKUP_DIR/20300101-000000 ]] || fail "first folder"
+  [[ -d $BOTCTL_BACKUP_DIR/20300101-000000-2 ]] || fail "second folder should get -2"
+}
+
+t_backup_prune_leaves_non_stamp_folders_alone() {
+  local i
+  mkdir -p "$BOTCTL_BACKUP_DIR/my-notes"
+  for i in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    mkdir -p "$BOTCTL_BACKUP_DIR/20200101-0000$i"
+  done
+  run backup
+  assert_rc "exit code" 0
+  [[ -d $BOTCTL_BACKUP_DIR/my-notes ]] || fail "non-stamp folder should survive"
+  assert_eq "ten stamped folders" "10" "$(find "$BOTCTL_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' | wc -l | tr -d ' ')"
+}
+
+t_backup_prune_never_deletes_the_new_folder() {
+  local i
+  for i in 01 02 03 04 05 06 07 08 09 10 11; do
+    mkdir -p "$BOTCTL_BACKUP_DIR/20990101-0000$i" # a clock that was ahead
+  done
+  run backup
+  assert_rc "exit code" 0
+  [[ $OUT == *"backed up to "* ]] || fail "no backup message"
+  local dest=${OUT##*backed up to }
+  [[ -d $dest ]] || fail "the new backup $dest should survive pruning"
 }
 
 t_backup_prune_ignores_stray_files() {
@@ -353,7 +383,6 @@ t_update_installs_and_restarts() {
   assert_contains "gh repo" "$(cat "$STUB/gh.log")" "--repo Test/repo"
   assert_contains "gh asset" "$(cat "$STUB/gh.log")" "--pattern olycanlan-linux-arm64"
   assert_eq "backup taken" "1" "$(count "$BOTCTL_BACKUP_DIR")"
-  assert_called "stop logged" "--user stop olycanlan"
 }
 
 t_update_backup_failure_restarts_and_keeps_binary() {
@@ -438,6 +467,37 @@ t_update_health_failure_points_to_rollback() {
   assert_contains "message" "$OUT" "rollback"
   assert_eq "new binary stays" "new-binary" "$(cat "$BOTCTL_BIN")"
   assert_eq "no extra restart" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+}
+
+t_update_start_failure_does_not_start_twice_and_keeps_backup() {
+  install_old_bin
+  export STUB_START_FAIL=1
+  run update v1.0.1 --yes
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "could not start olycanlan"
+  assert_eq "one start attempt" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+  assert_eq "update keeps its backup" "1" "$(nbackups)"
+}
+
+t_rollback_start_failure_does_not_start_twice() {
+  install_old_bin
+  echo older > "$BOTCTL_BIN.prev"
+  export STUB_START_FAIL=1
+  run rollback
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "could not start olycanlan"
+  assert_eq "one start attempt" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+}
+
+t_update_install_failure_restores_previous_binary() {
+  install_old_bin
+  printf '#!/bin/sh\nexit 1\n' > "$STUB/install"
+  chmod +x "$STUB/install"
+  run update v1.0.1 --yes
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "install failed; previous binary restored"
+  assert_eq "binary restored" "old-binary" "$(cat "$BOTCTL_BIN")"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
 }
 
 t_rollback_without_previous_changes_nothing() {
@@ -560,6 +620,7 @@ t_set_missing_path_changes_nothing() {
   IN=y run data set season rounds.1.pairings.0.typo true
   assert_rc "exit code" 1
   assert_contains "message" "$OUT" "no such path"
+  assert_contains "names the real file" "$OUT" "set failed; $BOTCTL_DATA_DIR/season.json left unchanged"
   assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
 }
 
@@ -655,11 +716,16 @@ t_set_declined_leaves_file_and_restarts_service() {
 }
 
 t_activating_service_is_stopped_for_a_change() {
-  echo activating > "$STUB/active"
-  IN=y run data set season rounds.1.pairings.0.reported true
-  assert_rc "exit code" 0
-  assert_called "stopped" "--user stop olycanlan"
-  assert_called "started again" "--user start olycanlan"
+  local state
+  for state in activating deactivating; do
+    : > "$STUB/systemctl.log"
+    echo "$state" > "$STUB/active"
+    IN=y run data set season rounds.1.pairings.0.reported true
+    assert_rc "$state exit code" 0
+    assert_called "$state stopped" "--user stop olycanlan"
+    assert_called "$state started again" "--user start olycanlan"
+    make_data
+  done
 }
 
 t_edit_trailing_newline_only_is_no_change() {
@@ -677,6 +743,14 @@ t_edit_reformatted_file_shows_only_the_real_change() {
   assert_contains "new value" "$OUT" '+            "discord_nickname": "Shannon2",'
   assert_not_contains "no format noise" "$OUT" '"metadata": {'
   assert_eq "format kept" "4 spaces" "$(grep -q '^    "metadata"' "$BOTCTL_DATA_DIR/players.json" && echo '4 spaces')"
+}
+
+t_edit_sorts_keys_like_the_bot() {
+  make_editor 'sed -i "s/\"name\": \"Test League\"/\"zebra\": 1, \"aardvark\": 2, \"name\": \"Test League\"/" "$1"'
+  IN=y run data edit metadata
+  assert_rc "exit code" 0
+  assert_jq metadata '(.league | keys_unsorted) == (.league | keys)'
+  assert_jq metadata '.league.zebra == 1 and .league.aardvark == 2'
 }
 
 t_rollback_removes_stale_prev_version() {
@@ -747,6 +821,7 @@ t_edit_applies_editor_change() {
   assert_rc "exit code" 0
   assert_jq players '.players["'"$P1"'"].discord_nickname == "Shannon2"'
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "applied edit keeps one backup" "1" "$(nbackups)"
 }
 
 t_edit_failing_editor_restarts_service() {
@@ -759,19 +834,23 @@ t_edit_failing_editor_restarts_service() {
   assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/players.json")"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
   assert_eq "one start" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+  assert_eq "failed edit keeps no backup" "0" "$(nbackups)"
 }
 
 t_set_failing_install_cleans_up_and_restarts() {
   local before
   before=$(sum "$BOTCTL_DATA_DIR/season.json")
-  printf '#!/bin/sh\nexit 1\n' > "$STUB/install"
+  # a partial write, as a full disk would leave
+  printf '#!/bin/sh\nfor a; do last=$a; done\necho partial > "$last"\nexit 1\n' > "$STUB/install"
   chmod +x "$STUB/install"
   IN=y run data set season rounds.1.pairings.0.reported true
   assert_rc "exit code" 1
   assert_contains "message" "$OUT" "could not write"
   assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
   assert_eq "only the four files" "4" "$(count "$BOTCTL_DATA_DIR")"
+  [[ ! -e $BOTCTL_DATA_DIR/season.json.botctl-new ]] || fail "partial .botctl-new should be removed"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "failed set keeps no backup" "0" "$(nbackups)"
 }
 
 t_signal_during_edit_restarts_service() {
@@ -807,6 +886,7 @@ t_edit_invalid_json_is_rejected() {
   assert_contains "message" "$OUT" "not valid JSON"
   assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/players.json")"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "invalid edit keeps no backup" "0" "$(nbackups)"
 }
 
 t_edit_changed_top_level_keys_is_rejected() {
@@ -817,6 +897,7 @@ t_edit_changed_top_level_keys_is_rejected() {
   assert_rc "exit code" 1
   assert_contains "message" "$OUT" "top-level keys changed"
   assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/players.json")"
+  assert_eq "key change keeps no backup" "0" "$(nbackups)"
 }
 
 t_unchanged_file_survives_a_jq_round_trip_byte_for_byte() {

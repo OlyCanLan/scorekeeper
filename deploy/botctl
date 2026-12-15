@@ -16,6 +16,7 @@ DATA_FILES=(metadata players matches season)
 TMP=""             # temp dir for the current command, removed on exit
 RESTART_ON_EXIT=0  # 1 = we stopped the service, start it again on exit
 LAST_BACKUP=""     # folder made by the last cmd_backup in this run
+DROP_BACKUP=0      # 1 = remove LAST_BACKUP on exit (a data change that did not replace the file)
 
 die() { echo "botctl: $*" >&2 || true; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found. $2"; }
@@ -24,7 +25,7 @@ is_active() { [[ $(sc is-active "$SERVICE" 2>/dev/null || true) == active ]]; }
 # Broader than is_active: a unit that is restarting in a loop still holds the data.
 is_running() {
   case $(sc is-active "$SERVICE" 2>/dev/null || true) in
-    active | activating | reloading) return 0 ;;
+    active | activating | deactivating | reloading) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -49,6 +50,7 @@ cleanup() {
   # stderr fail, and that must never stop us from starting the bot again.
   set +e
   if [[ -n $TMP ]]; then rm -rf "$TMP"; fi
+  if ((DROP_BACKUP)) && [[ -n $LAST_BACKUP ]]; then rm -rf "${LAST_BACKUP:?}"; fi
   if ((RESTART_ON_EXIT)); then
     RESTART_ON_EXIT=0
     sc start "$SERVICE"
@@ -126,11 +128,16 @@ cmd_logs() {
 
 # Keep only the newest KEEP_BACKUPS folders in BACKUP_DIR (names sort by time).
 prune_backups() {
-  local all i n
-  mapfile -t all < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
+  # Only folders named like a stamp are ours; the folder just made is never
+  # pruned, even if the clock was wrong and it sorts as old.
+  local all i n keep=${1:-}
+  mapfile -t all < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' |
+    grep -E '^[0-9]{8}-[0-9]{6}(-[0-9]+)?$' | sort || true)
   n=$((${#all[@]} - KEEP_BACKUPS))
-  for ((i = 0; i < n; i++)); do
+  for ((i = 0; i < ${#all[@]} && n > 0; i++)); do
+    [[ ${all[i]} == "$keep" ]] && continue
     rm -rf "${BACKUP_DIR:?}/${all[i]}"
+    n=$((n - 1))
   done
 }
 
@@ -145,17 +152,18 @@ cmd_backup() {
   stamp=$BACKUP_DIR/$(date +%Y%m%d-%H%M%S)
   dest=$stamp
   # Two backups in the same second get -2, -3, ... (these sort after the plain stamp).
-  while [[ -e $dest ]]; do
+  mkdir -p "$BACKUP_DIR"
+  # A plain mkdir fails if another botctl just took the name; try the next one.
+  until mkdir "$dest" 2>/dev/null; do
     n=$((n + 1))
     dest=$stamp-$n
   done
-  mkdir -p "$dest"
   LAST_BACKUP=$dest
   for f in "${DATA_FILES[@]}"; do
     cp -p "$DATA_DIR/$f.json" "$dest/"
   done
   echo "backed up to $dest"
-  prune_backups
+  prune_backups "${dest##*/}"
 }
 
 # Print the release asset name for this machine.
@@ -209,18 +217,20 @@ cmd_update() {
     had_prev=1
   fi
   if ! install -m 755 "$TMP/$asset" "$BIN"; then
-    if ((had_prev)); then mv -f "$BIN.prev" "$BIN"; fi
+    if ((had_prev)); then
+      mv -f "$BIN.prev" "$BIN" || die "restore failed; the previous binary is at $BIN.prev"
+    fi
     die "install failed; previous binary restored"
   fi
   if [[ -f $BIN.version ]]; then
-    mv -f "$BIN.version" "$BIN.prev.version" || die "could not move $BIN.version"
+    mv -f "$BIN.version" "$BIN.prev.version" || die "could not record version"
   else
     rm -f "$BIN.prev.version" # no version to keep, so do not leave an old one
   fi
-  echo "$tag" > "$BIN.version"
+  echo "$tag" > "$BIN.version" || die "could not record version"
 
+  RESTART_ON_EXIT=0 # we start it here; a failure must not start it a second time
   sc start "$SERVICE" || die "could not start $SERVICE"
-  RESTART_ON_EXIT=0
   sleep "$HEALTH_WAIT"
   if is_active; then
     echo "updated to $tag; $SERVICE is active"
@@ -241,8 +251,8 @@ cmd_rollback() {
   else
     rm -f "$BIN.version"
   fi
-  sc start "$SERVICE" || die "could not start $SERVICE"
   RESTART_ON_EXIT=0
+  sc start "$SERVICE" || die "could not start $SERVICE"
   echo "rolled back; $SERVICE started"
 }
 
@@ -292,17 +302,17 @@ cmd_data_find() {
 
 # The editor step of `data edit`: let the admin change the temp copy.
 mutate_edit() {
-  # EDITOR may hold arguments (for example "nano -w"), so it is not quoted.
-  # shellcheck disable=SC2086
   # $orig comes from apply_data_change, which calls this function.
   local rc=0
+  # EDITOR may hold arguments (for example "nano -w"), so it is not quoted.
+  # shellcheck disable=SC2086
   ${EDITOR:-vi} "$1" || rc=$?
   ((rc == 0)) || die "editor failed (exit $rc); $orig left unchanged"
   # Save in the bot's format (4 spaces, no trailing newline), like data set.
   # Invalid JSON is left alone so the caller's validation reports it.
   local out
   if jq -e . "$1" >/dev/null 2>&1; then
-    out=$(jq --indent 4 . "$1")
+    out=$(jq --indent 4 --sort-keys . "$1")
     printf '%s' "$out" > "$1"
   fi
 }
@@ -344,7 +354,7 @@ mutate_set() {
         else error("path holds " + ($old | type) + "; set a single field instead") end
       ) as $new
     | setpath($path; $new)
-  ' "$file") || die "set failed; $file left unchanged"
+  ' "$file") || die "set failed; $orig left unchanged"
   # $(...) drops the trailing newline, which matches how the bot writes files.
   printf '%s' "$out" > "$file"
 }
@@ -371,6 +381,8 @@ apply_data_change() {
   fi
 
   stop_for_change
+  # Keep the backup only once the real file has been replaced.
+  DROP_BACKUP=1
   cmd_backup
   cp -p "$orig" "$TMP/new.json"
   "$mutator" "$TMP/new.json" "$@"
@@ -382,11 +394,9 @@ apply_data_change() {
 
   if diff -u "$orig" "$TMP/new.json"; then
     echo "no changes"
-    rm -rf "$LAST_BACKUP" # nothing changed, so the backup is not needed
     return 0
   fi
   if ! confirm "apply?"; then
-    rm -rf "$LAST_BACKUP"
     die "cancelled; $orig left unchanged"
   fi
   # Write next to the target, then rename, so a crash never leaves half a file.
@@ -398,6 +408,7 @@ apply_data_change() {
     rm -f "$orig.botctl-new"
     die "could not replace $orig; it is left unchanged"
   }
+  DROP_BACKUP=0
   echo "updated $orig"
 }
 
