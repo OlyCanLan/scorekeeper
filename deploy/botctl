@@ -31,7 +31,8 @@ need_session() {
 # Ask a yes/no question. Anything but y/Y, or end of input, means no.
 confirm() {
   local ans
-  read -r -p "$1 [y/N] " ans || return 1
+  printf '%s [y/N] ' "$1" >&2
+  read -r ans || return 1
   [[ $ans == [yY]* ]]
 }
 
@@ -140,6 +141,84 @@ cmd_backup() {
   prune_backups
 }
 
+# Print the release asset name for this machine.
+asset_for_arch() {
+  local arch
+  arch=$(uname -m)
+  case $arch in
+    aarch64) echo olycanlan-linux-arm64 ;;
+    armv7l)  echo olycanlan-linux-armv7 ;;
+    x86_64)  echo olycanlan-linux-amd64 ;;
+    *) die "no release binary for architecture '$arch'" ;;
+  esac
+}
+
+# update <tag> [--yes]: download, verify, back up, swap the binary, restart.
+cmd_update() {
+  local tag="" yes=0 asset current=unknown had_prev=0
+  while (($#)); do
+    case $1 in
+      --yes) yes=1; shift ;;
+      -*) die "update: unknown option '$1'" ;;
+      *)
+        [[ -z $tag ]] || die "update: only one tag allowed"
+        tag=$1
+        shift ;;
+    esac
+  done
+  [[ -n $tag ]] || die "usage: botctl update <tag> [--yes]"
+  need gh "Install the GitHub CLI and run 'gh auth login'."
+  need sha256sum "Install coreutils."
+  need_session
+  asset=$(asset_for_arch)
+  if [[ -f $BIN.version ]]; then current=$(<"$BIN.version"); fi
+  echo "installed: $current"
+  echo "target:    $tag ($asset)"
+  if ((!yes)); then confirm "Update now?" || die "cancelled"; fi
+
+  TMP=$(mktemp -d)
+  gh release download "$tag" --repo "$REPO" --dir "$TMP" --pattern "$asset" --pattern SHA256SUMS
+  (cd "$TMP" && sha256sum --ignore-missing -c SHA256SUMS) ||
+    die "checksum mismatch for $asset; nothing was changed"
+
+  cmd_backup
+  stop_for_change
+  mkdir -p "$(dirname "$BIN")"
+  if [[ -f $BIN ]]; then mv -f "$BIN" "$BIN.prev"; had_prev=1; fi
+  if ! install -m 755 "$TMP/$asset" "$BIN"; then
+    if ((had_prev)); then mv -f "$BIN.prev" "$BIN"; fi
+    die "install failed; previous binary restored"
+  fi
+  if [[ -f $BIN.version ]]; then mv -f "$BIN.version" "$BIN.prev.version"; fi
+  echo "$tag" > "$BIN.version"
+
+  sc start "$SERVICE"
+  RESTART_ON_EXIT=0
+  sleep "$HEALTH_WAIT"
+  if is_active; then
+    echo "updated to $tag; $SERVICE is active"
+  else
+    # The new binary stays in place: the admin decides whether to roll back.
+    die "$SERVICE is not active after the update. Run 'botctl logs' to see why, or 'botctl rollback'."
+  fi
+}
+
+# rollback: put the binary saved by the last update back.
+cmd_rollback() {
+  [[ -f $BIN.prev ]] || die "rollback: $BIN.prev not found; nothing to roll back to"
+  need_session
+  stop_for_change
+  mv -f "$BIN.prev" "$BIN"
+  if [[ -f $BIN.prev.version ]]; then
+    mv -f "$BIN.prev.version" "$BIN.version"
+  else
+    rm -f "$BIN.version"
+  fi
+  sc start "$SERVICE"
+  RESTART_ON_EXIT=0
+  echo "rolled back; $SERVICE started"
+}
+
 main() {
   local cmd=${1:-}
   if (($# > 0)); then shift; fi
@@ -148,6 +227,8 @@ main() {
     status) cmd_status ;;
     logs)   cmd_logs "$@" ;;
     backup) cmd_backup ;;
+    update) cmd_update "$@" ;;
+    rollback) cmd_rollback ;;
     -h | --help | help) usage ;;
     "") usage >&2; exit 2 ;;
     *) echo "botctl: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;

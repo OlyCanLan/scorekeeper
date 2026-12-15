@@ -303,6 +303,114 @@ t_backup_missing_file_fails_cleanly() {
   [[ ! -d $BOTCTL_BACKUP_DIR ]] || assert_eq "no folder created" "0" "$(count "$BOTCTL_BACKUP_DIR")"
 }
 
+# ---- tests: update and rollback ----
+
+install_old_bin() {
+  echo old-binary > "$BOTCTL_BIN"
+  echo v0.9.0 > "$BOTCTL_BIN.version"
+}
+
+t_update_installs_and_restarts() {
+  install_old_bin
+  run update v1.0.1 --yes
+  assert_rc "exit code" 0
+  assert_eq "new binary" "new-binary" "$(cat "$BOTCTL_BIN")"
+  assert_eq "previous kept" "old-binary" "$(cat "$BOTCTL_BIN.prev")"
+  assert_eq "version" "v1.0.1" "$(cat "$BOTCTL_BIN.version")"
+  assert_eq "previous version" "v0.9.0" "$(cat "$BOTCTL_BIN.prev.version")"
+  [[ -x $BOTCTL_BIN ]] || fail "binary should be executable"
+  assert_called "stopped" "--user stop olycanlan"
+  assert_called "started" "--user start olycanlan"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_contains "gh tag" "$(cat "$STUB/gh.log")" "release download v1.0.1"
+  assert_contains "gh repo" "$(cat "$STUB/gh.log")" "--repo Test/repo"
+  assert_contains "gh asset" "$(cat "$STUB/gh.log")" "--pattern olycanlan-linux-arm64"
+  assert_eq "backup taken" "1" "$(count "$BOTCTL_BACKUP_DIR")"
+}
+
+t_update_works_with_no_existing_binary() {
+  run update v1.0.1 --yes
+  assert_rc "exit code" 0
+  assert_eq "new binary" "new-binary" "$(cat "$BOTCTL_BIN")"
+  [[ ! -e $BOTCTL_BIN.prev ]] || fail "no .prev expected on a first install"
+}
+
+t_update_picks_asset_by_architecture() {
+  STUB_ARCH=armv7l run update v1.0.1 --yes
+  assert_contains "armv7" "$(cat "$STUB/gh.log")" "olycanlan-linux-armv7"
+  STUB_ARCH=x86_64 run update v1.0.1 --yes
+  assert_contains "amd64" "$(cat "$STUB/gh.log")" "olycanlan-linux-amd64"
+}
+
+t_update_unsupported_architecture() {
+  install_old_bin
+  STUB_ARCH=riscv64 run update v1.0.1 --yes
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "no release binary for architecture 'riscv64'"
+  assert_eq "binary untouched" "old-binary" "$(cat "$BOTCTL_BIN")"
+}
+
+t_update_checksum_mismatch_changes_nothing() {
+  install_old_bin
+  STUB_BAD_SUM=1 run update v1.0.1 --yes
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "checksum mismatch"
+  assert_eq "binary untouched" "old-binary" "$(cat "$BOTCTL_BIN")"
+  assert_not_called "service never stopped" "--user stop"
+  assert_eq "service still active" "yes" "$(cat "$STUB/active")"
+  [[ ! -d $BOTCTL_BACKUP_DIR ]] || fail "no backup before verification"
+}
+
+t_update_asks_before_changing_anything() {
+  install_old_bin
+  IN="" run update v1.0.1
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "cancelled"
+  assert_contains "prompt shown" "$OUT" "Update now?"
+  assert_contains "shows target" "$OUT" "v1.0.1"
+  assert_eq "binary untouched" "old-binary" "$(cat "$BOTCTL_BIN")"
+  assert_not_called "no stop" "--user stop"
+  IN=y run update v1.0.1
+  assert_rc "confirmed exit code" 0
+  assert_eq "binary replaced" "new-binary" "$(cat "$BOTCTL_BIN")"
+}
+
+t_update_needs_a_tag() {
+  run update
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "usage: botctl update"
+}
+
+t_update_health_failure_points_to_rollback() {
+  install_old_bin
+  export STUB_DIES=1
+  run update v1.0.1 --yes
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "rollback"
+  assert_eq "new binary stays" "new-binary" "$(cat "$BOTCTL_BIN")"
+  assert_eq "no extra restart" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+}
+
+t_rollback_without_previous_changes_nothing() {
+  install_old_bin
+  run rollback
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "nothing to roll back"
+  assert_not_called "no stop" "--user stop"
+  assert_eq "binary untouched" "old-binary" "$(cat "$BOTCTL_BIN")"
+}
+
+t_rollback_restores_previous() {
+  install_old_bin
+  run update v1.0.1 --yes
+  run rollback
+  assert_rc "exit code" 0
+  assert_eq "binary" "old-binary" "$(cat "$BOTCTL_BIN")"
+  assert_eq "version" "v0.9.0" "$(cat "$BOTCTL_BIN.version")"
+  [[ ! -e $BOTCTL_BIN.prev ]] || fail ".prev should be consumed"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
 # ---- runner ----
 for fn in $(declare -F | awk '{print $3}' | grep '^t_'); do
   CURRENT=$fn
