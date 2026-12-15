@@ -58,25 +58,23 @@ cp .env.example ~/.config/olycanlan/env       # then fill in the values
 chmod 600 ~/.config/olycanlan/env
 cp site/data/*.json ~/.local/share/olycanlan/data/    # starting state
 cp deploy/olycanlan.service ~/.config/systemd/user/
+install -m 755 deploy/botctl ~/.local/bin/botctl
 systemctl --user daemon-reload
 systemctl --user enable olycanlan
 ```
 
-Then install the binary as in the next section. If the unit file changes in a later release, copy it again and run `systemctl --user daemon-reload`.
+`botctl`'s data commands need `jq` (`sudo apt install jq`). The binary itself is installed with `botctl update <tag>` in the next section. If the unit file changes in a later release, copy it again and run `systemctl --user daemon-reload`.
 
 ### Updating
-The commands below use the armv7 binary (substitute the right one for your machine) and need no `sudo`. Only one copy of the bot can use a token at a time, so stop the service before swapping the binary.
+`botctl` does the update in one step and needs no `sudo`. Only one copy of the bot can use a token at a time, so it stops the service before swapping the binary.
 
 ```
-gh release download v1.0.1 --repo NonDairyNeutrino/olycanlan --pattern 'olycanlan-linux-armv7' --pattern SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS
-systemctl --user stop olycanlan
-install -m 755 olycanlan-linux-armv7 ~/.local/bin/olycanlan
-systemctl --user start olycanlan
-journalctl --user -u olycanlan -f        # watch the logs
+botctl update v1.0.1          # shows installed and target versions, asks "Update now? [y/N]"
+botctl update v1.0.1 --yes    # same, without the question (for scripts)
+botctl logs -f                # watch the logs
 ```
 
-To roll back, install the previous release the same way. Stopping the service sends SIGTERM, and the bot saves its data before exiting. The first time, run `systemctl --user start olycanlan` after installing the binary, since `enable` alone doesn't start it.
+It picks the right binary for the machine, verifies it against `SHA256SUMS`, backs up the data files, keeps the old binary, restarts the service and checks it is still running. To go back: `botctl rollback`. Stopping the service sends SIGTERM, and the bot saves its data before exiting. The first time, `botctl update` also starts the service, since `enable` alone doesn't. See `deploy/README.md` for the other commands. If the unit file changes in a later release, copy it again and run `systemctl --user daemon-reload`.
 
 ### Data and the website
 The Hugo site reads the same JSON files, and they are committed to `trunk`. The unit file keeps live data in `~/.local/share/olycanlan/data`, apart from the code. If the site should keep updating, point `DATA_DIR` at the `site/data` folder of a git checkout that the existing commit-and-push job watches. The same user owns it, so no extra permissions are needed. Deploying a new binary doesn't touch that folder.

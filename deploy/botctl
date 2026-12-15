@@ -1,0 +1,447 @@
+#!/usr/bin/env bash
+# botctl: manage the olycanlan bot service, its releases and its data files.
+# Run it on the machine that hosts the bot, as the user that owns the systemd
+# user service. See deploy/README.md.
+set -euo pipefail
+
+SERVICE=${BOTCTL_SERVICE:-olycanlan}
+BIN=${BOTCTL_BIN:-$HOME/.local/bin/olycanlan}
+DATA_DIR=${BOTCTL_DATA_DIR:-$HOME/.local/share/olycanlan/data}
+BACKUP_DIR=${BOTCTL_BACKUP_DIR:-$HOME/.local/share/olycanlan/backups}
+REPO=${BOTCTL_REPO:-OlyCanLan/scorekeeper}
+HEALTH_WAIT=${BOTCTL_HEALTH_WAIT:-5} # seconds to wait before checking an updated service
+KEEP_BACKUPS=10
+DATA_FILES=(metadata players matches season)
+
+TMP=""             # temp dir for the current command, removed on exit
+RESTART_ON_EXIT=0  # 1 = we stopped the service, start it again on exit
+LAST_BACKUP=""     # folder made by the last cmd_backup in this run
+DROP_BACKUP=0      # 1 = remove LAST_BACKUP on exit (a data change that did not replace the file)
+
+die() { echo "botctl: $*" >&2 || true; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found. $2"; }
+sc() { systemctl --user "$@"; }
+is_active() { [[ $(sc is-active "$SERVICE" 2>/dev/null || true) == active ]]; }
+# Broader than is_active: a unit that is restarting in a loop still holds the data.
+is_running() {
+  case $(sc is-active "$SERVICE" 2>/dev/null || true) in
+    active | activating | deactivating | reloading) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+need_session() {
+  need systemctl "This machine has no systemd."
+  sc show-environment >/dev/null 2>&1 ||
+    die "cannot reach the systemd user session. Log in with ssh, not su or sudo -iu (see deploy/README.md)."
+}
+
+# Ask a yes/no question. Anything but y/Y, or end of input, means no.
+confirm() {
+  local ans
+  printf '%s [y/N] ' "$1" >&2
+  read -r ans || return 1
+  [[ $ans == [yY]* ]]
+}
+
+cleanup() {
+  local rc=$?
+  # set -e still applies in a trap. A dead terminal (SIGHUP) makes writes to
+  # stderr fail, and that must never stop us from starting the bot again.
+  set +e
+  if [[ -n $TMP ]]; then rm -rf "$TMP"; fi
+  if ((DROP_BACKUP)) && [[ -n $LAST_BACKUP ]]; then rm -rf "${LAST_BACKUP:?}"; fi
+  if ((RESTART_ON_EXIT)); then
+    RESTART_ON_EXIT=0
+    sc start "$SERVICE"
+    echo "botctl: started $SERVICE again" >&2 || true
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+
+# Stop the service if it is running, and make sure it is started again when
+# botctl exits, whether the command succeeds or fails.
+stop_for_change() {
+  if is_running; then
+    echo "stopping $SERVICE..."
+    sc stop "$SERVICE"
+    RESTART_ON_EXIT=1
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+Usage: botctl <command> [options]
+
+  botctl start | stop | restart   control the bot service
+  botctl status                   state, uptime, version, recent log lines
+  botctl logs [-f] [-n N]         show the service log (default: last 50 lines)
+  botctl update <tag> [--yes]     install a release, e.g. v1.0.1
+  botctl rollback                 put the previous binary back
+  botctl backup                   copy the data files to a timestamped folder
+  botctl data find <text>         look up a nickname, Discord ID or match ID
+  botctl data edit <file>         edit a data file in $EDITOR, safely
+  botctl data set <file> <path> <v>   change one field, safely
+
+Data files: metadata, players, matches, season.
+Settings come from BOTCTL_* variables; see deploy/README.md.
+EOF
+}
+
+cmd_service() {
+  local verb=$1
+  need_session
+  sc "$verb" "$SERVICE"
+  echo "$verb: $SERVICE"
+}
+
+cmd_status() {
+  need_session
+  local state since version=unknown
+  state=$(sc is-active "$SERVICE" 2>/dev/null || true)
+  since=$(sc show -p ActiveEnterTimestamp --value "$SERVICE" 2>/dev/null || true)
+  if [[ -f $BIN.version ]]; then version=$(<"$BIN.version"); fi
+  echo "service:  $SERVICE ($state)"
+  if [[ $state == active && -n $since ]]; then echo "since:    $since"; fi
+  echo "version:  $version"
+  echo "binary:   $BIN"
+  echo "--- last 5 log lines"
+  journalctl --user -u "$SERVICE" -n 5 --no-pager || true
+}
+
+cmd_logs() {
+  local args=(-n 50 --no-pager)
+  while (($#)); do
+    case $1 in
+      -f) args+=(-f); shift ;;
+      -n)
+        [[ ${2:-} =~ ^[0-9]+$ ]] || die "logs: -n needs a number"
+        args[1]=$2
+        shift 2 ;;
+      *) die "logs: unknown option '$1'" ;;
+    esac
+  done
+  need journalctl "This machine has no systemd."
+  journalctl --user -u "$SERVICE" "${args[@]}"
+}
+
+# Keep only the newest KEEP_BACKUPS folders in BACKUP_DIR (names sort by time).
+prune_backups() {
+  # Only folders named like a stamp are ours; the folder just made is never
+  # pruned, even if the clock was wrong and it sorts as old.
+  local all i n keep=${1:-}
+  mapfile -t all < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' |
+    grep -E '^[0-9]{8}-[0-9]{6}(-[0-9]+)?$' | sort || true)
+  n=$((${#all[@]} - KEEP_BACKUPS))
+  for ((i = 0; i < ${#all[@]} && n > 0; i++)); do
+    [[ ${all[i]} == "$keep" ]] && continue
+    rm -rf "${BACKUP_DIR:?}/${all[i]}"
+    n=$((n - 1))
+  done
+}
+
+# Copy the data files into a new timestamped folder. Does not stop the bot:
+# it writes each file atomically (temp file plus rename), so a copy never
+# sees a half-written file.
+cmd_backup() {
+  local f dest stamp n=1
+  for f in "${DATA_FILES[@]}"; do
+    [[ -f $DATA_DIR/$f.json ]] || die "backup: $DATA_DIR/$f.json not found"
+  done
+  stamp=$BACKUP_DIR/$(date +%Y%m%d-%H%M%S)
+  dest=$stamp
+  # Two backups in the same second get -2, -3, ... (these sort after the plain stamp).
+  mkdir -p "$BACKUP_DIR"
+  # A plain mkdir fails if another botctl just took the name; try the next one.
+  until mkdir "$dest" 2>/dev/null; do
+    n=$((n + 1))
+    dest=$stamp-$n
+  done
+  LAST_BACKUP=$dest
+  for f in "${DATA_FILES[@]}"; do
+    cp -p "$DATA_DIR/$f.json" "$dest/"
+  done
+  echo "backed up to $dest"
+  prune_backups "${dest##*/}"
+}
+
+# Print the release asset name for this machine.
+asset_for_arch() {
+  local arch
+  arch=$(uname -m)
+  case $arch in
+    aarch64) echo olycanlan-linux-arm64 ;;
+    armv7l)  echo olycanlan-linux-armv7 ;;
+    x86_64)  echo olycanlan-linux-amd64 ;;
+    *) die "no release binary for architecture '$arch'" ;;
+  esac
+}
+
+# update <tag> [--yes]: download, verify, back up, swap the binary, restart.
+cmd_update() {
+  local tag="" yes=0 asset current=unknown had_prev=0
+  while (($#)); do
+    case $1 in
+      --yes) yes=1; shift ;;
+      -*) die "update: unknown option '$1'" ;;
+      *)
+        [[ -z $tag ]] || die "update: only one tag allowed"
+        tag=$1
+        shift ;;
+    esac
+  done
+  [[ -n $tag ]] || die "usage: botctl update <tag> [--yes]"
+  need gh "Install the GitHub CLI and run 'gh auth login'."
+  need sha256sum "Install coreutils."
+  need_session
+  asset=$(asset_for_arch)
+  if [[ -f $BIN.version ]]; then current=$(<"$BIN.version"); fi
+  echo "installed: $current"
+  echo "target:    $tag ($asset)"
+  if ((!yes)); then confirm "Update now?" || die "cancelled"; fi
+
+  TMP=$(mktemp -d)
+  gh release download "$tag" --repo "$REPO" --dir "$TMP" --pattern "$asset" --pattern SHA256SUMS ||
+    die "download of $tag failed (check the tag, 'gh auth status' and the network)"
+  (cd "$TMP" && sha256sum --ignore-missing -c SHA256SUMS) ||
+    die "checksum verification failed for $asset; nothing was changed"
+
+  # Stop first: the bot saves its data on SIGTERM, so a backup taken while it
+  # runs could miss that save or catch the files mid-save.
+  stop_for_change
+  cmd_backup
+  mkdir -p "$(dirname "$BIN")"
+  if [[ -f $BIN ]]; then
+    mv -f "$BIN" "$BIN.prev" || die "could not move $BIN to $BIN.prev"
+    had_prev=1
+  fi
+  if ! install -m 755 "$TMP/$asset" "$BIN"; then
+    if ((had_prev)); then
+      mv -f "$BIN.prev" "$BIN" || die "restore failed; the previous binary is at $BIN.prev"
+    fi
+    die "install failed; previous binary restored"
+  fi
+  if [[ -f $BIN.version ]]; then
+    mv -f "$BIN.version" "$BIN.prev.version" || die "could not record version"
+  else
+    rm -f "$BIN.prev.version" # no version to keep, so do not leave an old one
+  fi
+  echo "$tag" > "$BIN.version" || die "could not record version"
+
+  RESTART_ON_EXIT=0 # we start it here; a failure must not start it a second time
+  sc start "$SERVICE" || die "could not start $SERVICE"
+  sleep "$HEALTH_WAIT"
+  if is_active; then
+    echo "updated to $tag; $SERVICE is active"
+  else
+    # The new binary stays in place: the admin decides whether to roll back.
+    die "$SERVICE is not active after the update. Run 'botctl logs' to see why, or 'botctl rollback'."
+  fi
+}
+
+# rollback: put the binary saved by the last update back.
+cmd_rollback() {
+  [[ -f $BIN.prev ]] || die "rollback: $BIN.prev not found; nothing to roll back to"
+  need_session
+  stop_for_change
+  mv -f "$BIN.prev" "$BIN" || die "could not move $BIN.prev to $BIN"
+  if [[ -f $BIN.prev.version ]]; then
+    mv -f "$BIN.prev.version" "$BIN.version" || die "could not move $BIN.prev.version"
+  else
+    rm -f "$BIN.version"
+  fi
+  RESTART_ON_EXIT=0
+  sc start "$SERVICE" || die "could not start $SERVICE"
+  echo "rolled back; $SERVICE started"
+}
+
+check_data_name() {
+  local f
+  for f in "${DATA_FILES[@]}"; do
+    if [[ $1 == "$f" ]]; then return 0; fi
+  done
+  die "unknown data file '$1' (use one of: ${DATA_FILES[*]})"
+}
+
+# Print every place in <file> where <needle> is an object key or a field
+# value. "at" is a dotted path that `botctl data set` accepts.
+find_places() {
+  jq --indent 4 --arg id "$2" '
+    . as $root
+    | ( [path(.. | objects | select(has($id))) | . + [$id]]
+      + [path(.. | objects | select([.[]] | any(. == $id)))] )
+    | .[]
+    | {at: (map(tostring) | join(".")), value: (. as $p | $root | getpath($p))}
+  ' "$1"
+}
+
+# data find <text>: text is a nickname (any case), a Discord ID or a match ID.
+cmd_data_find() {
+  [[ $# -eq 1 ]] || die "usage: botctl data find <nickname|id|match-id>"
+  need jq "Install it with: sudo apt install jq"
+  local q=$1 needles=() id f
+  [[ -r $DATA_DIR/players.json ]] || die "find: $DATA_DIR/players.json not found"
+  if [[ $q =~ ^S[0-9]+-[0-9]+$ ]]; then
+    needles=("$q")
+  else
+    mapfile -t needles < <(jq -r --arg q "$q" '
+      (.players // {}) | to_entries[]
+      | select(.key == $q or ((.value.discord_nickname // "") | ascii_downcase) == ($q | ascii_downcase))
+      | .key' "$DATA_DIR/players.json")
+  fi
+  ((${#needles[@]})) || die "nothing found for '$q'"
+  for id in "${needles[@]}"; do
+    echo "######## $id"
+    for f in "${DATA_FILES[@]}"; do
+      echo "== $f.json"
+      find_places "$DATA_DIR/$f.json" "$id"
+    done
+  done
+}
+
+# The editor step of `data edit`: let the admin change the temp copy.
+mutate_edit() {
+  # $orig comes from apply_data_change, which calls this function.
+  local rc=0
+  # EDITOR may hold arguments (for example "nano -w"), so it is not quoted.
+  # shellcheck disable=SC2086
+  ${EDITOR:-vi} "$1" || rc=$?
+  ((rc == 0)) || die "editor failed (exit $rc); $orig left unchanged"
+  # Save in the bot's format (4 spaces, no trailing newline), like data set.
+  # Invalid JSON is left alone so the caller's validation reports it.
+  local out
+  if jq -e . "$1" >/dev/null 2>&1; then
+    out=$(jq --indent 4 --sort-keys . "$1")
+    printf '%s' "$out" > "$1"
+  fi
+}
+
+# The change step of `data set <file> <path> <value>`. A path segment is an
+# array index only when the value at that point is an array; otherwise it is
+# an object key (players.<id> and rounds.1 are keys, pairings.0 is an index).
+# The new value takes the type of the old one, so IDs stay strings and
+# numbers stay numbers.
+mutate_set() {
+  local file=$1 path=$2 value=$3 out
+  out=$(jq --indent 4 --arg p "$path" --arg v "$value" '
+    . as $root
+    | ($p | split(".")) as $segs
+    | (reduce $segs[] as $s ([];
+        . as $acc
+        | ($root | getpath($acc)) as $cur
+        | if ($cur | type) == "array" and ($s | test("^[0-9]+$"))
+          then $acc + [($s | tonumber)]
+          else $acc + [$s] end)) as $path
+    | if any($root | paths; . == $path) then . else error("no such path: " + $p) end
+    | getpath($path) as $old
+    | ( if ($old | type) == "string" then $v
+        elif ($old | type) == "number" then
+          (if ($v | test("^-?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$"))
+              and (($v | tonumber) | (isnormal or . == 0))
+           then ($v | tonumber)
+           else error("expected a number, got: " + $v) end)
+        elif ($old | type) == "boolean" then
+          (if $v == "true" then true elif $v == "false" then false
+           else error("expected true or false, got: " + $v) end)
+        elif $old == null then
+          (if $v == "true" then true
+           elif $v == "false" then false
+           elif ($v | test("^-?[0-9]{1,15}(\\.[0-9]+)?$")) then ($v | tonumber)
+           elif ($v | test("^[{\\[]")) then
+             error("path is null; set a single field instead, got: " + $v)
+           else $v end)
+        else error("path holds " + ($old | type) + "; set a single field instead") end
+      ) as $new
+    | setpath($path; $new)
+  ' "$file") || die "set failed; $orig left unchanged"
+  # $(...) drops the trailing newline, which matches how the bot writes files.
+  printf '%s' "$out" > "$file"
+}
+
+# The safety wrapper behind `data edit` and `data set`:
+# stop the bot, back up, change a temp copy, validate, show the diff, ask,
+# then replace the real file. Any failure leaves the real file untouched and
+# (through the exit trap) starts the bot again if it was running before.
+apply_data_change() {
+  local name=$1 mutator=$2 orig
+  shift 2
+  check_data_name "$name"
+  need jq "Install it with: sudo apt install jq"
+  need diff "Install diffutils."
+  need_session
+  orig=$DATA_DIR/$name.json
+  [[ -f $orig ]] || die "$orig not found"
+
+  TMP=$(mktemp -d)
+  if [[ $mutator == mutate_set ]]; then
+    # Dry run on a throwaway copy, so a mistyped path stops nothing.
+    cp -p "$orig" "$TMP/dry.json"
+    "$mutator" "$TMP/dry.json" "$@"
+  fi
+
+  stop_for_change
+  # Keep the backup only once the real file has been replaced.
+  DROP_BACKUP=1
+  cmd_backup
+  cp -p "$orig" "$TMP/new.json"
+  "$mutator" "$TMP/new.json" "$@"
+
+  jq -e . "$TMP/new.json" >/dev/null 2>&1 ||
+    die "the result is not valid JSON; $orig left unchanged"
+  [[ $(jq -c keys "$orig") == "$(jq -c keys "$TMP/new.json")" ]] ||
+    die "top-level keys changed (the website reads them); $orig left unchanged"
+
+  if diff -u "$orig" "$TMP/new.json"; then
+    echo "no changes"
+    return 0
+  fi
+  if ! confirm "apply?"; then
+    die "cancelled; $orig left unchanged"
+  fi
+  # Write next to the target, then rename, so a crash never leaves half a file.
+  install -m "$(stat -c %a "$orig")" "$TMP/new.json" "$orig.botctl-new" || {
+    rm -f "$orig.botctl-new"
+    die "could not write $orig.botctl-new; $orig left unchanged"
+  }
+  mv -f "$orig.botctl-new" "$orig" || {
+    rm -f "$orig.botctl-new"
+    die "could not replace $orig; it is left unchanged"
+  }
+  DROP_BACKUP=0
+  echo "updated $orig"
+}
+
+cmd_data() {
+  local sub=${1:-}
+  if (($# > 0)); then shift; fi
+  case $sub in
+    find) cmd_data_find "$@" ;;
+    edit)
+      [[ $# -eq 1 ]] || die "usage: botctl data edit <file>"
+      apply_data_change "$1" mutate_edit ;;
+    set)
+      [[ $# -eq 3 ]] || die "usage: botctl data set <file> <path> <value>"
+      apply_data_change "$1" mutate_set "$2" "$3" ;;
+    *) die "usage: botctl data find|edit|set ..." ;;
+  esac
+}
+
+main() {
+  local cmd=${1:-}
+  if (($# > 0)); then shift; fi
+  case $cmd in
+    start | stop | restart) cmd_service "$cmd" ;;
+    status) cmd_status ;;
+    logs)   cmd_logs "$@" ;;
+    backup) cmd_backup ;;
+    update) cmd_update "$@" ;;
+    rollback) cmd_rollback ;;
+    data) cmd_data "$@" ;;
+    -h | --help | help) usage ;;
+    "") usage >&2; exit 2 ;;
+    *) echo "botctl: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
+  esac
+}
+
+main "$@"
