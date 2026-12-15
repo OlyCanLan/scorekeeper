@@ -17,7 +17,7 @@ TMP=""             # temp dir for the current command, removed on exit
 RESTART_ON_EXIT=0  # 1 = we stopped the service, start it again on exit
 LAST_BACKUP=""     # folder made by the last cmd_backup in this run
 
-die() { echo "botctl: $*" >&2; exit 1; }
+die() { echo "botctl: $*" >&2 || true; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found. $2"; }
 sc() { systemctl --user "$@"; }
 is_active() { [[ $(sc is-active "$SERVICE" 2>/dev/null || true) == active ]]; }
@@ -45,11 +45,14 @@ confirm() {
 
 cleanup() {
   local rc=$?
+  # set -e still applies in a trap. A dead terminal (SIGHUP) makes writes to
+  # stderr fail, and that must never stop us from starting the bot again.
+  set +e
   if [[ -n $TMP ]]; then rm -rf "$TMP"; fi
   if ((RESTART_ON_EXIT)); then
     RESTART_ON_EXIT=0
-    echo "botctl: starting $SERVICE again" >&2
-    sc start "$SERVICE" || true
+    sc start "$SERVICE"
+    echo "botctl: started $SERVICE again" >&2 || true
   fi
   exit "$rc"
 }

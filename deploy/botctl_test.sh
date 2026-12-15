@@ -775,10 +775,27 @@ t_set_failing_install_cleans_up_and_restarts() {
 }
 
 t_signal_during_edit_restarts_service() {
-  make_editor 'kill -TERM $PPID; sleep 1'
+  # The editor makes a real change, so without the signal botctl would ask
+  # "apply?" and end differently.
+  make_editor 'sed -i "s/Shannon/Shannon2/" "$1"; kill -TERM $PPID; sleep 1'
   IN=y run data edit players
+  assert_rc "exit code" 143
+  assert_not_contains "did not reach the no-change path" "$OUT" "no changes"
+  assert_not_contains "did not reach the prompt" "$OUT" "apply?"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
-  assert_eq "start after stop" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+  assert_eq "one start" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+  assert_eq "start comes after stop" "stop start" "$(grep -o -E -- 'stop|start' "$STUB/systemctl.log" | tr '\n' ' ' | sed 's/ $//')"
+  assert_contains "players.json untouched" "$(cat "$BOTCTL_DATA_DIR/players.json")" '"Shannon"'
+}
+
+t_hup_with_unwritable_stderr_still_restarts_service() {
+  make_editor 'sed -i "s/Shannon/Shannon2/" "$1"; kill -HUP $PPID; sleep 1'
+  OUT=$("$BOTCTL" data edit players 2>/dev/full <<<"y"); RC=$?
+  assert_rc "exit code" 129
+  assert_not_contains "did not reach the no-change path" "$OUT" "no changes"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "one start" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+  assert_eq "start comes after stop" "stop start" "$(grep -o -E -- 'stop|start' "$STUB/systemctl.log" | tr '\n' ' ' | sed 's/ $//')"
 }
 
 t_edit_invalid_json_is_rejected() {
