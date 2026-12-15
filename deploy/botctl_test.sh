@@ -257,7 +257,9 @@ t_logs_defaults_and_options() {
   run logs
   assert_rc "default exit code" 0
   assert_contains "default lines" "$(cat "$STUB/journalctl.log")" "-n 50"
+  : > "$STUB/journalctl.log"
   run logs -n 20 -f
+  assert_not_contains "no default count" "$(cat "$STUB/journalctl.log")" "-n 50"
   assert_contains "-n" "$(cat "$STUB/journalctl.log")" "-n 20"
   assert_contains "-f" "$(cat "$STUB/journalctl.log")" "-f"
   assert_contains "unit" "$(cat "$STUB/journalctl.log")" "-u olycanlan"
@@ -467,14 +469,14 @@ t_find_by_nickname_ignores_case() {
   assert_contains "player record" "$OUT" '"at": "players.'"$P1"'"'
   assert_contains "match as winner" "$OUT" '"at": "current_season.matches.S08-001"'
   assert_contains "pairing" "$OUT" '"at": "rounds.1.pairings.0"'
-  assert_contains "season stats" "$OUT" '"at": "players.'"$P1"'"'
+  assert_contains "season stats" "${OUT#*== season.json}" '"at": "players.'"$P1"'"'
   assert_not_contains "other player not listed as a needle" "$OUT" "######## $P2"
 }
 
 t_find_by_discord_id() {
   run data find "$P2"
   assert_rc "exit code" 0
-  assert_contains "nickname" "$OUT" "Bob"
+  assert_contains "player record" "$OUT" '"at": "players.'"$P2"'"'
 }
 
 t_find_by_match_id() {
@@ -648,7 +650,7 @@ t_set_declined_leaves_file_and_restarts_service() {
   assert_contains "message" "$OUT" "cancelled"
   assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
   assert_called "stopped" "--user stop olycanlan"
-  assert_called "started again" "--user start olycanlan"
+  assert_eq "one start" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
 }
 
@@ -770,6 +772,13 @@ t_set_failing_install_cleans_up_and_restarts() {
   assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
   assert_eq "only the four files" "4" "$(count "$BOTCTL_DATA_DIR")"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
+t_signal_during_edit_restarts_service() {
+  make_editor 'kill -TERM $PPID; sleep 1'
+  IN=y run data edit players
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "start after stop" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
 }
 
 t_edit_invalid_json_is_rejected() {

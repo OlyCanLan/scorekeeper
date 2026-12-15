@@ -66,6 +66,8 @@ botctl data edit players                                       # open the file i
 
 `data set` keeps each value's type: a string stays a string (Discord IDs are strings), a number must be a finite plain decimal, a boolean must be `true` or `false`. Where the existing value is `null`, only `true`, `false` and plain numbers of up to 15 digits change type; everything else is stored as a string. It refuses paths that don't exist. Use `/admin` commands in Discord when they cover the fix, because they keep the files consistent with each other. Use `botctl data` when they don't.
 
+Notes on the data commands: they are tested against jq 1.8. On jq 1.6 (older Raspberry Pi OS) very long fractional numbers print with 17 digits and a number such as `1e400` is not refused; neither occurs in the current data. The Go bot escapes `&`, `<` and `>` in text (as `\u0026` and so on) and jq does not, so a nickname containing them shows as harmless noise in the diff. A path segment cannot contain a dot.
+
 Without `botctl`, the plain commands still work:
 
 ```
@@ -73,7 +75,7 @@ systemctl --user status olycanlan
 journalctl --user -u olycanlan -f
 ```
 
-Settings can be overridden with `BOTCTL_SERVICE`, `BOTCTL_BIN`, `BOTCTL_DATA_DIR`, `BOTCTL_BACKUP_DIR` and `BOTCTL_REPO` (default `OlyCanLan/scorekeeper`).
+Settings can be overridden with `BOTCTL_SERVICE`, `BOTCTL_BIN`, `BOTCTL_DATA_DIR`, `BOTCTL_BACKUP_DIR`, `BOTCTL_REPO` (default `OlyCanLan/scorekeeper`) and `BOTCTL_HEALTH_WAIT` (seconds `update` waits before checking the service; default 5).
 
 ## Changing the unit
 
