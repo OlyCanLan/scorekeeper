@@ -2,7 +2,7 @@
 # Tests for deploy/botctl. Run: bash deploy/botctl_test.sh
 # Stub systemctl, journalctl, gh and uname go first on PATH, so no systemd,
 # network or Raspberry Pi is needed. Every function named t_* is a test.
-# shellcheck disable=SC2034 # used by tests added in later tasks
+# shellcheck disable=SC2016 # editor snippets are meant to expand in the editor script, not here
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -453,6 +453,152 @@ t_data_rejects_unknown_subcommand() {
   run data frob
   assert_rc "exit code" 1
   assert_contains "message" "$OUT" "usage: botctl data"
+}
+
+# ---- tests: data edit and set ----
+
+# jq assertion against the live data file: assert_jq <file> <filter>
+assert_jq() { jq -e "$2" "$BOTCTL_DATA_DIR/$1.json" >/dev/null 2>&1 || fail "$1.json: expected $2"; }
+
+make_editor() { # make_editor <shell snippet using $1 as the file>
+  printf '#!/usr/bin/env bash\n%s\n' "$1" > "$T/editor.sh"
+  chmod +x "$T/editor.sh"
+  export EDITOR=$T/editor.sh
+}
+
+t_set_boolean_applies_after_confirmation() {
+  IN=y run data set season rounds.1.pairings.0.reported true
+  assert_rc "exit code" 0
+  assert_contains "diff shown" "$OUT" '-                    "reported": false,'
+  assert_jq season '.rounds["1"].pairings[0].reported == true'
+}
+
+t_set_number_stays_a_number() {
+  IN=y run data set season rounds.1.pairings.0.table 3
+  assert_rc "exit code" 0
+  assert_jq season '.rounds["1"].pairings[0].table == 3'
+}
+
+t_set_string_stays_a_string_even_if_numeric() {
+  IN=y run data set season rounds.1.pairings.0.winner "$P1"
+  assert_rc "exit code" 0
+  assert_jq season '.rounds["1"].pairings[0].winner == "'"$P1"'"'
+}
+
+t_set_resolves_object_keys_that_look_like_numbers() {
+  IN=y run data set players players."$P1".historical_record.wins 5
+  assert_rc "exit code" 0
+  assert_jq players '.players["'"$P1"'"].historical_record.wins == 5'
+}
+
+t_set_missing_path_changes_nothing() {
+  local before
+  before=$(sum "$BOTCTL_DATA_DIR/season.json")
+  IN=y run data set season rounds.1.pairings.0.typo true
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "no such path"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
+}
+
+t_set_rejects_wrong_type() {
+  local before
+  before=$(sum "$BOTCTL_DATA_DIR/season.json")
+  IN=y run data set season rounds.1.pairings.0.table abc
+  assert_rc "number exit code" 1
+  assert_contains "number message" "$OUT" "expected a number"
+  IN=y run data set season rounds.1.pairings.0.reported maybe
+  assert_rc "boolean exit code" 1
+  assert_contains "boolean message" "$OUT" "expected true or false"
+  IN=y run data set season rounds.1.pairings.0 x
+  assert_rc "object exit code" 1
+  assert_contains "object message" "$OUT" "set a single field"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
+}
+
+t_set_same_value_is_no_change() {
+  IN=y run data set season rounds.1.pairings.0.table 1
+  assert_rc "exit code" 0
+  assert_contains "message" "$OUT" "no changes"
+}
+
+t_set_declined_leaves_file_and_restarts_service() {
+  local before
+  before=$(sum "$BOTCTL_DATA_DIR/season.json")
+  IN=n run data set season rounds.1.pairings.0.reported true
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "cancelled"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
+  assert_called "stopped" "--user stop olycanlan"
+  assert_called "started again" "--user start olycanlan"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
+t_set_takes_a_backup_first() {
+  IN=y run data set season rounds.1.pairings.0.reported true
+  assert_eq "one backup" "1" "$(count "$BOTCTL_BACKUP_DIR")"
+  local dir
+  dir=$(backup_dir)/
+  assert_contains "backup holds the old value" "$(cat "${dir}season.json")" '"reported": false'
+}
+
+t_service_started_only_if_it_was_running() {
+  echo no > "$STUB/active"
+  IN=y run data set season rounds.1.pairings.0.reported true
+  assert_rc "exit code" 0
+  assert_not_called "no stop" "--user stop"
+  assert_not_called "no start" "--user start"
+  assert_eq "still stopped" "no" "$(cat "$STUB/active")"
+}
+
+t_set_does_not_leave_temp_files_behind() {
+  IN=y run data set season rounds.1.pairings.0.reported true
+  assert_eq "only the four files" "4" "$(count "$BOTCTL_DATA_DIR")"
+}
+
+t_set_rejects_unknown_file_name() {
+  IN=y run data set frob a b
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "unknown data file 'frob'"
+}
+
+t_edit_applies_editor_change() {
+  make_editor 'sed -i "s/Shannon/Shannon2/" "$1"'
+  IN=y run data edit players
+  assert_rc "exit code" 0
+  assert_jq players '.players["'"$P1"'"].discord_nickname == "Shannon2"'
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
+t_edit_invalid_json_is_rejected() {
+  local before
+  before=$(sum "$BOTCTL_DATA_DIR/players.json")
+  make_editor 'echo "garbage" >> "$1"'
+  IN=y run data edit players
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "not valid JSON"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/players.json")"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
+t_edit_changed_top_level_keys_is_rejected() {
+  local before
+  before=$(sum "$BOTCTL_DATA_DIR/players.json")
+  make_editor 'jq "del(.metadata)" "$1" > "$1.x" && mv "$1.x" "$1"'
+  IN=y run data edit players
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "top-level keys changed"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/players.json")"
+}
+
+t_unchanged_file_survives_a_jq_round_trip_byte_for_byte() {
+  # Guards the file format: jq --indent 4 plus no trailing newline must
+  # reproduce what the Go bot writes, or every set would show noise.
+  local f
+  for f in metadata players matches season; do
+    IN=y run data set "$f" "$(jq -r 'paths(scalars) | map(tostring) | join(".")' "$BOTCTL_DATA_DIR/$f.json" | head -1)" \
+      "$(jq -r 'first(paths(scalars) as $p | getpath($p))' "$BOTCTL_DATA_DIR/$f.json")"
+    assert_contains "$f round trip" "$OUT" "no changes"
+  done
 }
 
 # ---- runner ----

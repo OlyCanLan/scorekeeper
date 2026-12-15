@@ -2,7 +2,6 @@
 # botctl: manage the olycanlan bot service, its releases and its data files.
 # Run it on the machine that hosts the bot, as the user that owns the systemd
 # user service. See deploy/README.md.
-# shellcheck disable=SC2034 # these settings are used by commands added in later tasks
 set -euo pipefail
 
 SERVICE=${BOTCTL_SERVICE:-olycanlan}
@@ -262,11 +261,95 @@ cmd_data_find() {
   done
 }
 
+# The editor step of `data edit`: let the admin change the temp copy.
+mutate_edit() {
+  # EDITOR may hold arguments (for example "nano -w"), so it is not quoted.
+  # shellcheck disable=SC2086
+  ${EDITOR:-vi} "$1"
+}
+
+# The change step of `data set <file> <path> <value>`. A path segment is an
+# array index only when the value at that point is an array; otherwise it is
+# an object key (players.<id> and rounds.1 are keys, pairings.0 is an index).
+# The new value takes the type of the old one, so IDs stay strings and
+# numbers stay numbers.
+mutate_set() {
+  local file=$1 path=$2 value=$3 out
+  out=$(jq --indent 4 --arg p "$path" --arg v "$value" '
+    . as $root
+    | ($p | split(".")) as $segs
+    | (reduce $segs[] as $s ([];
+        . as $acc
+        | ($root | getpath($acc)) as $cur
+        | if ($cur | type) == "array" and ($s | test("^[0-9]+$"))
+          then $acc + [($s | tonumber)]
+          else $acc + [$s] end)) as $path
+    | if any($root | paths; . == $path) then . else error("no such path: " + $p) end
+    | getpath($path) as $old
+    | ( if ($old | type) == "string" then $v
+        elif ($old | type) == "number" then
+          (try ($v | tonumber) catch error("expected a number, got: " + $v))
+        elif ($old | type) == "boolean" then
+          (if $v == "true" then true elif $v == "false" then false
+           else error("expected true or false, got: " + $v) end)
+        elif $old == null then
+          ((try ($v | fromjson) catch $v)
+           | if type == "object" or type == "array" then $v else . end)
+        else error("path holds " + ($old | type) + "; set a single field instead") end
+      ) as $new
+    | setpath($path; $new)
+  ' "$file") || die "set failed; $file left unchanged"
+  # $(...) drops the trailing newline, which matches how the bot writes files.
+  printf '%s' "$out" > "$file"
+}
+
+# The safety wrapper behind `data edit` and `data set`:
+# stop the bot, back up, change a temp copy, validate, show the diff, ask,
+# then replace the real file. Any failure leaves the real file untouched and
+# (through the exit trap) starts the bot again if it was running before.
+apply_data_change() {
+  local name=$1 mutator=$2 orig
+  shift 2
+  check_data_name "$name"
+  need jq "Install it with: sudo apt install jq"
+  need diff "Install diffutils."
+  need_session
+  orig=$DATA_DIR/$name.json
+  [[ -f $orig ]] || die "$orig not found"
+
+  stop_for_change
+  cmd_backup
+  TMP=$(mktemp -d)
+  cp -p "$orig" "$TMP/new.json"
+  "$mutator" "$TMP/new.json" "$@"
+
+  jq -e . "$TMP/new.json" >/dev/null 2>&1 ||
+    die "the result is not valid JSON; $orig left unchanged"
+  [[ $(jq -c keys "$orig") == "$(jq -c keys "$TMP/new.json")" ]] ||
+    die "top-level keys changed (the website reads them); $orig left unchanged"
+
+  if diff -u "$orig" "$TMP/new.json"; then
+    echo "no changes"
+    return 0
+  fi
+  confirm "apply?" || die "cancelled; $orig left unchanged"
+  # Write next to the target, then rename, so a crash never leaves half a file.
+  install -m "$(stat -c %a "$orig")" "$TMP/new.json" "$orig.botctl-new"
+  mv -f "$orig.botctl-new" "$orig"
+  echo "updated $orig"
+}
+
 cmd_data() {
   local sub=${1:-}
   if (($# > 0)); then shift; fi
   case $sub in
     find) cmd_data_find "$@" ;;
+    edit)
+      [[ $# -eq 1 ]] || die "usage: botctl data edit <file>"
+      apply_data_change "$1" mutate_edit ;;
+    set)
+      [[ $# -eq 3 ]] || die "usage: botctl data set <file> <path> <value>"
+      apply_data_change "$1" mutate_set "$2" "$3" ;;
     *) die "usage: botctl data find|edit|set ..." ;;
   esac
 }
