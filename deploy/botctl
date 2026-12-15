@@ -288,13 +288,20 @@ mutate_set() {
     | getpath($path) as $old
     | ( if ($old | type) == "string" then $v
         elif ($old | type) == "number" then
-          (try ($v | tonumber) catch error("expected a number, got: " + $v))
+          (if ($v | test("^-?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$"))
+              and (($v | tonumber) | (isnormal or . == 0))
+           then ($v | tonumber)
+           else error("expected a number, got: " + $v) end)
         elif ($old | type) == "boolean" then
           (if $v == "true" then true elif $v == "false" then false
            else error("expected true or false, got: " + $v) end)
         elif $old == null then
-          ((try ($v | fromjson) catch $v)
-           | if type == "object" or type == "array" then $v else . end)
+          (if $v == "true" then true
+           elif $v == "false" then false
+           elif ($v | test("^-?[0-9]{1,15}(\\.[0-9]+)?$")) then ($v | tonumber)
+           elif ($v | test("^[{\\[]")) then
+             error("path is null; set a single field instead, got: " + $v)
+           else $v end)
         else error("path holds " + ($old | type) + "; set a single field instead") end
       ) as $new
     | setpath($path; $new)

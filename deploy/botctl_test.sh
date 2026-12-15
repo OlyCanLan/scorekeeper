@@ -519,6 +519,62 @@ t_set_same_value_is_no_change() {
   IN=y run data set season rounds.1.pairings.0.table 1
   assert_rc "exit code" 0
   assert_contains "message" "$OUT" "no changes"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
+t_set_number_field_rejects_non_finite_values() {
+  local before v
+  before=$(sum "$BOTCTL_DATA_DIR/season.json")
+  for v in nan infinity 1e400 0x10 " 7"; do
+    IN=y run data set season rounds.1.pairings.0.table "$v"
+    assert_rc "exit code for '$v'" 1
+    assert_contains "message for '$v'" "$OUT" "expected a number"
+    assert_eq "file unchanged for '$v'" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
+  done
+  IN=y run data set season rounds.1.pairings.0.table 2.5
+  assert_rc "2.5 exit code" 0
+  assert_jq season '.rounds["1"].pairings[0].table == 2.5'
+  IN=y run data set season rounds.1.pairings.0.table -3
+  assert_rc "-3 exit code" 0
+  assert_jq season '.rounds["1"].pairings[0].table == -3'
+  IN=y run data set season rounds.1.pairings.0.table 1e2
+  assert_rc "1e2 exit code" 0
+  assert_jq season '.rounds["1"].pairings[0].table == 100'
+}
+
+make_pending_null() {
+  local out
+  out=$(jq --indent 4 '.rounds.pending = null' "$BOTCTL_DATA_DIR/season.json")
+  printf '%s' "$out" > "$BOTCTL_DATA_DIR/season.json"
+}
+
+t_set_null_field_infers_safely() {
+  local before
+  make_pending_null
+  IN=y run data set season rounds.pending true
+  assert_rc "true exit code" 0
+  assert_jq season '.rounds.pending == true'
+  make_pending_null
+  IN=y run data set season rounds.pending 7
+  assert_rc "7 exit code" 0
+  assert_jq season '.rounds.pending == 7 and (.rounds.pending|type) == "number"'
+  make_pending_null
+  IN=y run data set season rounds.pending 123456789012345678901
+  assert_rc "id exit code" 0
+  assert_jq season '.rounds.pending == "123456789012345678901"'
+  make_pending_null
+  IN=y run data set season rounds.pending hello
+  assert_rc "hello exit code" 0
+  assert_jq season '.rounds.pending == "hello"'
+  make_pending_null
+  before=$(sum "$BOTCTL_DATA_DIR/season.json")
+  IN=y run data set season rounds.pending '{}'
+  assert_rc "object exit code" 1
+  assert_contains "object message" "$OUT" "set a single field"
+  IN=y run data set season rounds.pending '[1]'
+  assert_rc "array exit code" 1
+  assert_contains "array message" "$OUT" "set a single field"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
 }
 
 t_set_declined_leaves_file_and_restarts_service() {
