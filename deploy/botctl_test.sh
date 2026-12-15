@@ -295,6 +295,26 @@ t_backup_does_not_stop_the_service() {
   assert_not_called "no stop" "--user stop"
 }
 
+t_backup_twice_in_a_second_keeps_both() {
+  run backup
+  run backup
+  assert_rc "exit code" 0
+  assert_eq "two folders" "2" "$(count "$BOTCTL_BACKUP_DIR")"
+}
+
+t_backup_prune_ignores_stray_files() {
+  local i
+  mkdir -p "$BOTCTL_BACKUP_DIR"
+  echo x > "$BOTCTL_BACKUP_DIR/stray.txt"
+  for i in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    mkdir -p "$BOTCTL_BACKUP_DIR/20200101-0000$i"
+  done
+  run backup
+  assert_rc "exit code" 0
+  assert_eq "ten folders" "10" "$(find "$BOTCTL_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+  [[ -f $BOTCTL_BACKUP_DIR/stray.txt ]] || fail "stray file should survive"
+}
+
 t_backup_missing_file_fails_cleanly() {
   rm "$BOTCTL_DATA_DIR/season.json"
   run backup
@@ -326,6 +346,19 @@ t_update_installs_and_restarts() {
   assert_contains "gh repo" "$(cat "$STUB/gh.log")" "--repo Test/repo"
   assert_contains "gh asset" "$(cat "$STUB/gh.log")" "--pattern olycanlan-linux-arm64"
   assert_eq "backup taken" "1" "$(count "$BOTCTL_BACKUP_DIR")"
+  assert_called "stop logged" "--user stop olycanlan"
+}
+
+t_update_backup_failure_restarts_and_keeps_binary() {
+  install_old_bin
+  rm "$BOTCTL_DATA_DIR/season.json"
+  run update v1.0.1 --yes
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "season.json not found"
+  assert_called "stopped" "--user stop olycanlan"
+  assert_called "started again" "--user start olycanlan"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "binary untouched" "old-binary" "$(cat "$BOTCTL_BIN")"
 }
 
 t_update_works_with_no_existing_binary() {
@@ -520,6 +553,8 @@ t_set_same_value_is_no_change() {
   assert_rc "exit code" 0
   assert_contains "message" "$OUT" "no changes"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "one start" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+  [[ ! -d $BOTCTL_BACKUP_DIR ]] || assert_eq "no backup" "0" "$(count "$BOTCTL_BACKUP_DIR")"
 }
 
 t_set_number_field_rejects_non_finite_values() {
@@ -604,6 +639,24 @@ t_service_started_only_if_it_was_running() {
   assert_not_called "no stop" "--user stop"
   assert_not_called "no start" "--user start"
   assert_eq "still stopped" "no" "$(cat "$STUB/active")"
+}
+
+t_set_mistyped_path_stops_nothing_and_backs_up_nothing() {
+  IN=y run data set season rounds.1.pairings.0.typo true
+  assert_rc "exit code" 1
+  assert_not_called "no stop" "--user stop"
+  [[ ! -d $BOTCTL_BACKUP_DIR ]] || assert_eq "no backup" "0" "$(count "$BOTCTL_BACKUP_DIR")"
+}
+
+t_declined_change_leaves_no_backup() {
+  IN=n run data set season rounds.1.pairings.0.reported true
+  assert_rc "exit code" 1
+  [[ ! -d $BOTCTL_BACKUP_DIR ]] || assert_eq "no backup" "0" "$(count "$BOTCTL_BACKUP_DIR")"
+}
+
+t_applied_change_keeps_one_backup() {
+  IN=y run data set season rounds.1.pairings.0.reported true
+  assert_eq "one backup" "1" "$(count "$BOTCTL_BACKUP_DIR")"
 }
 
 t_set_does_not_leave_temp_files_behind() {

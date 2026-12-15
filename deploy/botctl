@@ -15,6 +15,7 @@ DATA_FILES=(metadata players matches season)
 
 TMP=""             # temp dir for the current command, removed on exit
 RESTART_ON_EXIT=0  # 1 = we stopped the service, start it again on exit
+LAST_BACKUP=""     # folder made by the last cmd_backup in this run
 
 die() { echo "botctl: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found. $2"; }
@@ -116,7 +117,7 @@ cmd_logs() {
 # Keep only the newest KEEP_BACKUPS folders in BACKUP_DIR (names sort by time).
 prune_backups() {
   local all i n
-  mapfile -t all < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+  mapfile -t all < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
   n=$((${#all[@]} - KEEP_BACKUPS))
   for ((i = 0; i < n; i++)); do
     rm -rf "${BACKUP_DIR:?}/${all[i]}"
@@ -127,12 +128,19 @@ prune_backups() {
 # it writes each file atomically (temp file plus rename), so a copy never
 # sees a half-written file.
 cmd_backup() {
-  local f dest
+  local f dest stamp n=1
   for f in "${DATA_FILES[@]}"; do
     [[ -f $DATA_DIR/$f.json ]] || die "backup: $DATA_DIR/$f.json not found"
   done
-  dest=$BACKUP_DIR/$(date +%Y%m%d-%H%M%S)
+  stamp=$BACKUP_DIR/$(date +%Y%m%d-%H%M%S)
+  dest=$stamp
+  # Two backups in the same second get -2, -3, ... (these sort after the plain stamp).
+  while [[ -e $dest ]]; do
+    n=$((n + 1))
+    dest=$stamp-$n
+  done
   mkdir -p "$dest"
+  LAST_BACKUP=$dest
   for f in "${DATA_FILES[@]}"; do
     cp -p "$DATA_DIR/$f.json" "$dest/"
   done
@@ -180,8 +188,10 @@ cmd_update() {
   (cd "$TMP" && sha256sum --ignore-missing -c SHA256SUMS) ||
     die "checksum mismatch for $asset; nothing was changed"
 
-  cmd_backup
+  # Stop first: the bot saves its data on SIGTERM, so a backup taken while it
+  # runs could miss that save or catch the files mid-save.
   stop_for_change
+  cmd_backup
   mkdir -p "$(dirname "$BIN")"
   if [[ -f $BIN ]]; then mv -f "$BIN" "$BIN.prev"; had_prev=1; fi
   if ! install -m 755 "$TMP/$asset" "$BIN"; then
@@ -324,9 +334,15 @@ apply_data_change() {
   orig=$DATA_DIR/$name.json
   [[ -f $orig ]] || die "$orig not found"
 
+  TMP=$(mktemp -d)
+  if [[ $mutator == mutate_set ]]; then
+    # Dry run on a throwaway copy, so a mistyped path stops nothing.
+    cp -p "$orig" "$TMP/dry.json"
+    "$mutator" "$TMP/dry.json" "$@"
+  fi
+
   stop_for_change
   cmd_backup
-  TMP=$(mktemp -d)
   cp -p "$orig" "$TMP/new.json"
   "$mutator" "$TMP/new.json" "$@"
 
@@ -337,9 +353,13 @@ apply_data_change() {
 
   if diff -u "$orig" "$TMP/new.json"; then
     echo "no changes"
+    rm -rf "$LAST_BACKUP" # nothing changed, so the backup is not needed
     return 0
   fi
-  confirm "apply?" || die "cancelled; $orig left unchanged"
+  if ! confirm "apply?"; then
+    rm -rf "$LAST_BACKUP"
+    die "cancelled; $orig left unchanged"
+  fi
   # Write next to the target, then rename, so a crash never leaves half a file.
   install -m "$(stat -c %a "$orig")" "$TMP/new.json" "$orig.botctl-new"
   mv -f "$orig.botctl-new" "$orig"

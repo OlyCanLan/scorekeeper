@@ -42,8 +42,8 @@ The installed version comes from `<bin>.version`, which `update` writes (the bot
 1. Choose the release asset from `uname -m`: `aarch64` is `olycanlan-linux-arm64`, `armv7l` is `olycanlan-linux-armv7`, `x86_64` is `olycanlan-linux-amd64`. Any other value is an error.
 2. `gh release download <tag> --repo $BOTCTL_REPO` the asset and `SHA256SUMS` into a temp dir.
 3. Verify with `sha256sum --ignore-missing -c SHA256SUMS`. A mismatch aborts before the service is touched.
-4. Run `backup`.
-5. Stop the service.
+4. Stop the service. (Before the backup: the bot saves its data on SIGTERM, so a backup taken while it runs could miss that save.)
+5. Run `backup`.
 6. Move the current binary to `<bin>.prev`.
 7. `install -m 755` the new binary.
 8. Start the service.
