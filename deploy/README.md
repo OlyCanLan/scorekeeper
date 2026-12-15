@@ -1,6 +1,6 @@
 # deploy
 
-Files for running the bot on a Linux machine such as the Raspberry Pi 3 B+. The project README has the release process and the full update steps. This page covers what is in this folder and how to check it.
+Files for running the bot on a Linux machine such as the Raspberry Pi 3 B+. The project README has the release process and the one-time install, and `botctl update` does the updating. This page covers what is in this folder and how to check it.
 
 ## Contents
 
@@ -24,7 +24,7 @@ All paths are under the home directory of the user running the bot (`%h` in the 
 | `~/.local/share/olycanlan/data/` | Live JSON state: `metadata.json`, `players.json`, `matches.json`, `season.json` |
 | `~/.config/systemd/user/olycanlan.service` | A copy of `olycanlan.service` |
 
-A deploy replaces only the binary. Config and data are never touched.
+A deploy replaces the binary (keeping the previous one as `olycanlan.prev`). Config and live data are never touched, though a backup copy of the data is taken first.
 
 ## Setup in short
 
@@ -48,7 +48,8 @@ The exact commands are in the project README under "Installing on the Raspberry 
 botctl status                    # state, uptime, installed version, last log lines
 botctl start | stop | restart    # restart stops (saving data) then starts
 botctl logs -f                   # follow the logs; -n 100 for the last 100 lines
-botctl update v1.0.1             # download, verify checksum, back up, swap binary, restart
+botctl update v1.0.1             # shows versions and asks to confirm; --yes skips the question
+botctl update v1.0.1 --yes       # unattended: download, verify checksum, back up, swap binary, restart
 botctl rollback                  # put the binary from before the last update back
 botctl backup                    # copy the data files to backups/<timestamp>/
 ```

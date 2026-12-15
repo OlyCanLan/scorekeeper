@@ -99,7 +99,7 @@ Defaults match `deploy/olycanlan.service`. Environment variables override them.
 | `BOTCTL_REPO` | `OlyCanLan/scorekeeper` |
 | `BOTCTL_HEALTH_WAIT` | `5` (seconds before `update` checks the service) |
 
-`OlyCanLan/scorekeeper` is the correct repo (confirmed; it matches `origin` and the module in `go.mod`). The README's `gh release download` example still names `NonDairyNeutrino/olycanlan`, which is stale. Correct it as part of the docs change below.
+`OlyCanLan/scorekeeper` is the correct repo (it matches `origin` and the module in `go.mod`). The README's old example repo name was corrected.
 
 ## Errors
 
@@ -127,7 +127,7 @@ Defaults match `deploy/olycanlan.service`. Environment variables override them.
 
 ## Docs
 
-Add a `botctl` section to `deploy/README.md` (commands, `jq` requirement, install to `~/.local/bin`) and replace the manual `systemctl` and `gh` steps in the project README's "Updating" section with `botctl update`, which also removes the stale `NonDairyNeutrino/olycanlan` repo name.
+Add a `botctl` section to `deploy/README.md` (commands, `jq` requirement, install to `~/.local/bin`) and replace the manual `systemctl` and `gh` steps in the project README's "Updating" section with `botctl update`.
 
 ## Out of scope
 
