@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# botctl: manage the olycanlan bot service, its releases and its data files.
+# Run it on the machine that hosts the bot, as the user that owns the systemd
+# user service. See deploy/README.md.
+# shellcheck disable=SC2034 # these settings are used by commands added in later tasks
+set -euo pipefail
+
+SERVICE=${BOTCTL_SERVICE:-olycanlan}
+BIN=${BOTCTL_BIN:-$HOME/.local/bin/olycanlan}
+DATA_DIR=${BOTCTL_DATA_DIR:-$HOME/.local/share/olycanlan/data}
+BACKUP_DIR=${BOTCTL_BACKUP_DIR:-$HOME/.local/share/olycanlan/backups}
+REPO=${BOTCTL_REPO:-OlyCanLan/scorekeeper}
+HEALTH_WAIT=${BOTCTL_HEALTH_WAIT:-5} # seconds to wait before checking an updated service
+KEEP_BACKUPS=10
+DATA_FILES=(metadata players matches season)
+
+TMP=""             # temp dir for the current command, removed on exit
+RESTART_ON_EXIT=0  # 1 = we stopped the service, start it again on exit
+
+die() { echo "botctl: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found. $2"; }
+sc() { systemctl --user "$@"; }
+is_active() { [[ $(sc is-active "$SERVICE" 2>/dev/null || true) == active ]]; }
+
+need_session() {
+  need systemctl "This machine has no systemd."
+  sc show-environment >/dev/null 2>&1 ||
+    die "cannot reach the systemd user session. Log in with ssh, not su or sudo -iu (see deploy/README.md)."
+}
+
+# Ask a yes/no question. Anything but y/Y, or end of input, means no.
+confirm() {
+  local ans
+  read -r -p "$1 [y/N] " ans || return 1
+  [[ $ans == [yY]* ]]
+}
+
+cleanup() {
+  local rc=$?
+  if [[ -n $TMP ]]; then rm -rf "$TMP"; fi
+  if ((RESTART_ON_EXIT)); then
+    RESTART_ON_EXIT=0
+    echo "botctl: starting $SERVICE again" >&2
+    sc start "$SERVICE" || true
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+
+# Stop the service if it is running, and make sure it is started again when
+# botctl exits, whether the command succeeds or fails.
+stop_for_change() {
+  if is_active; then
+    echo "stopping $SERVICE..."
+    sc stop "$SERVICE"
+    RESTART_ON_EXIT=1
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+Usage: botctl <command> [options]
+
+  botctl start | stop | restart   control the bot service
+  botctl status                   state, uptime, version, recent log lines
+  botctl logs [-f] [-n N]         show the service log (default: last 50 lines)
+  botctl update <tag> [--yes]     install a release, e.g. v1.0.1
+  botctl rollback                 put the previous binary back
+  botctl backup                   copy the data files to a timestamped folder
+  botctl data find <text>         look up a nickname, Discord ID or match ID
+  botctl data edit <file>         edit a data file in $EDITOR, safely
+  botctl data set <file> <path> <v>   change one field, safely
+
+Data files: metadata, players, matches, season.
+Settings come from BOTCTL_* variables; see deploy/README.md.
+EOF
+}
+
+cmd_service() {
+  local verb=$1
+  need_session
+  sc "$verb" "$SERVICE"
+  echo "$verb: $SERVICE"
+}
+
+cmd_status() {
+  need_session
+  local state since version=unknown
+  state=$(sc is-active "$SERVICE" 2>/dev/null || true)
+  since=$(sc show -p ActiveEnterTimestamp --value "$SERVICE" 2>/dev/null || true)
+  if [[ -f $BIN.version ]]; then version=$(<"$BIN.version"); fi
+  echo "service:  $SERVICE ($state)"
+  if [[ $state == active && -n $since ]]; then echo "since:    $since"; fi
+  echo "version:  $version"
+  echo "binary:   $BIN"
+  echo "--- last 5 log lines"
+  journalctl --user -u "$SERVICE" -n 5 --no-pager || true
+}
+
+cmd_logs() {
+  local args=(-n 50 --no-pager)
+  while (($#)); do
+    case $1 in
+      -f) args+=(-f); shift ;;
+      -n)
+        [[ ${2:-} =~ ^[0-9]+$ ]] || die "logs: -n needs a number"
+        args[1]=$2
+        shift 2 ;;
+      *) die "logs: unknown option '$1'" ;;
+    esac
+  done
+  need journalctl "This machine has no systemd."
+  journalctl --user -u "$SERVICE" "${args[@]}"
+}
+
+main() {
+  local cmd=${1:-}
+  if (($# > 0)); then shift; fi
+  case $cmd in
+    start | stop | restart) cmd_service "$cmd" ;;
+    status) cmd_status ;;
+    logs)   cmd_logs "$@" ;;
+    -h | --help | help) usage ;;
+    "") usage >&2; exit 2 ;;
+    *) echo "botctl: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
+  esac
+}
+
+main "$@"
