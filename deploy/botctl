@@ -184,24 +184,30 @@ cmd_update() {
   if ((!yes)); then confirm "Update now?" || die "cancelled"; fi
 
   TMP=$(mktemp -d)
-  gh release download "$tag" --repo "$REPO" --dir "$TMP" --pattern "$asset" --pattern SHA256SUMS
+  gh release download "$tag" --repo "$REPO" --dir "$TMP" --pattern "$asset" --pattern SHA256SUMS ||
+    die "download of $tag failed (check the tag, 'gh auth status' and the network)"
   (cd "$TMP" && sha256sum --ignore-missing -c SHA256SUMS) ||
-    die "checksum mismatch for $asset; nothing was changed"
+    die "checksum verification failed for $asset; nothing was changed"
 
   # Stop first: the bot saves its data on SIGTERM, so a backup taken while it
   # runs could miss that save or catch the files mid-save.
   stop_for_change
   cmd_backup
   mkdir -p "$(dirname "$BIN")"
-  if [[ -f $BIN ]]; then mv -f "$BIN" "$BIN.prev"; had_prev=1; fi
+  if [[ -f $BIN ]]; then
+    mv -f "$BIN" "$BIN.prev" || die "could not move $BIN to $BIN.prev"
+    had_prev=1
+  fi
   if ! install -m 755 "$TMP/$asset" "$BIN"; then
     if ((had_prev)); then mv -f "$BIN.prev" "$BIN"; fi
     die "install failed; previous binary restored"
   fi
-  if [[ -f $BIN.version ]]; then mv -f "$BIN.version" "$BIN.prev.version"; fi
+  if [[ -f $BIN.version ]]; then
+    mv -f "$BIN.version" "$BIN.prev.version" || die "could not move $BIN.version"
+  fi
   echo "$tag" > "$BIN.version"
 
-  sc start "$SERVICE"
+  sc start "$SERVICE" || die "could not start $SERVICE"
   RESTART_ON_EXIT=0
   sleep "$HEALTH_WAIT"
   if is_active; then
@@ -217,13 +223,13 @@ cmd_rollback() {
   [[ -f $BIN.prev ]] || die "rollback: $BIN.prev not found; nothing to roll back to"
   need_session
   stop_for_change
-  mv -f "$BIN.prev" "$BIN"
+  mv -f "$BIN.prev" "$BIN" || die "could not move $BIN.prev to $BIN"
   if [[ -f $BIN.prev.version ]]; then
-    mv -f "$BIN.prev.version" "$BIN.version"
+    mv -f "$BIN.prev.version" "$BIN.version" || die "could not move $BIN.prev.version"
   else
     rm -f "$BIN.version"
   fi
-  sc start "$SERVICE"
+  sc start "$SERVICE" || die "could not start $SERVICE"
   RESTART_ON_EXIT=0
   echo "rolled back; $SERVICE started"
 }
@@ -253,11 +259,12 @@ cmd_data_find() {
   [[ $# -eq 1 ]] || die "usage: botctl data find <nickname|id|match-id>"
   need jq "Install it with: sudo apt install jq"
   local q=$1 needles=() id f
+  [[ -r $DATA_DIR/players.json ]] || die "find: $DATA_DIR/players.json not found"
   if [[ $q =~ ^S[0-9]+-[0-9]+$ ]]; then
     needles=("$q")
   else
     mapfile -t needles < <(jq -r --arg q "$q" '
-      .players | to_entries[]
+      (.players // {}) | to_entries[]
       | select(.key == $q or ((.value.discord_nickname // "") | ascii_downcase) == ($q | ascii_downcase))
       | .key' "$DATA_DIR/players.json")
   fi
@@ -275,7 +282,10 @@ cmd_data_find() {
 mutate_edit() {
   # EDITOR may hold arguments (for example "nano -w"), so it is not quoted.
   # shellcheck disable=SC2086
-  ${EDITOR:-vi} "$1"
+  # $orig comes from apply_data_change, which calls this function.
+  local rc=0
+  ${EDITOR:-vi} "$1" || rc=$?
+  ((rc == 0)) || die "editor failed (exit $rc); $orig left unchanged"
 }
 
 # The change step of `data set <file> <path> <value>`. A path segment is an
@@ -361,8 +371,14 @@ apply_data_change() {
     die "cancelled; $orig left unchanged"
   fi
   # Write next to the target, then rename, so a crash never leaves half a file.
-  install -m "$(stat -c %a "$orig")" "$TMP/new.json" "$orig.botctl-new"
-  mv -f "$orig.botctl-new" "$orig"
+  install -m "$(stat -c %a "$orig")" "$TMP/new.json" "$orig.botctl-new" || {
+    rm -f "$orig.botctl-new"
+    die "could not write $orig.botctl-new; $orig left unchanged"
+  }
+  mv -f "$orig.botctl-new" "$orig" || {
+    rm -f "$orig.botctl-new"
+    die "could not replace $orig; it is left unchanged"
+  }
   echo "updated $orig"
 }
 

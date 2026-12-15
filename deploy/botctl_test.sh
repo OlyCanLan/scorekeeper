@@ -68,6 +68,7 @@ while (($#)); do
     *) shift ;;
   esac
 done
+if [[ -n ${STUB_GH_FAIL:-} ]]; then echo "gh: HTTP 404" >&2; exit 1; fi
 asset=""
 for p in "${pats[@]}"; do
   [[ $p == SHA256SUMS ]] && continue
@@ -178,7 +179,7 @@ setup() {
   export BOTCTL_BIN=$T/bin/olycanlan BOTCTL_DATA_DIR=$T/data
   export BOTCTL_BACKUP_DIR=$T/backups BOTCTL_HEALTH_WAIT=0 BOTCTL_REPO=Test/repo
   export STUB_ARCH=aarch64 EDITOR=true
-  unset STUB_BAD_SUM STUB_DIES STUB_NO_BUS
+  unset STUB_BAD_SUM STUB_DIES STUB_NO_BUS STUB_GH_FAIL
   PATH=$STUB:$ORIG_PATH
   IN=""
   make_stubs
@@ -387,11 +388,20 @@ t_update_checksum_mismatch_changes_nothing() {
   install_old_bin
   STUB_BAD_SUM=1 run update v1.0.1 --yes
   assert_rc "exit code" 1
-  assert_contains "message" "$OUT" "checksum mismatch"
+  assert_contains "message" "$OUT" "checksum verification failed for olycanlan-linux-arm64; nothing was changed"
   assert_eq "binary untouched" "old-binary" "$(cat "$BOTCTL_BIN")"
   assert_not_called "service never stopped" "--user stop"
   assert_eq "service still active" "yes" "$(cat "$STUB/active")"
   [[ ! -d $BOTCTL_BACKUP_DIR ]] || fail "no backup before verification"
+}
+
+t_update_download_failure_changes_nothing() {
+  install_old_bin
+  STUB_GH_FAIL=1 run update v9.9.9 --yes
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "download of v9.9.9 failed"
+  assert_not_called "service never stopped" "--user stop"
+  assert_eq "binary untouched" "old-binary" "$(cat "$BOTCTL_BIN")"
 }
 
 t_update_asks_before_changing_anything() {
@@ -468,6 +478,20 @@ t_find_by_match_id() {
   assert_rc "exit code" 0
   assert_contains "match" "$OUT" '"at": "current_season.matches.S08-001"'
   assert_contains "pairing" "$OUT" '"at": "rounds.1.pairings.0"'
+}
+
+t_find_without_players_file() {
+  rm "$BOTCTL_DATA_DIR/players.json"
+  run data find shannon
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "find: $BOTCTL_DATA_DIR/players.json not found"
+}
+
+t_find_players_file_without_players_key() {
+  echo '{}' > "$BOTCTL_DATA_DIR/players.json"
+  run data find shannon
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "nothing found for 'shannon'"
 }
 
 t_find_unknown_text() {
@@ -675,6 +699,31 @@ t_edit_applies_editor_change() {
   IN=y run data edit players
   assert_rc "exit code" 0
   assert_jq players '.players["'"$P1"'"].discord_nickname == "Shannon2"'
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+}
+
+t_edit_failing_editor_restarts_service() {
+  local before
+  before=$(sum "$BOTCTL_DATA_DIR/players.json")
+  make_editor 'exit 3'
+  IN=y run data edit players
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "editor failed (exit 3)"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/players.json")"
+  assert_eq "service active" "yes" "$(cat "$STUB/active")"
+  assert_eq "one start" "1" "$(grep -c -- '--user start' "$STUB/systemctl.log")"
+}
+
+t_set_failing_install_cleans_up_and_restarts() {
+  local before
+  before=$(sum "$BOTCTL_DATA_DIR/season.json")
+  printf '#!/bin/sh\nexit 1\n' > "$STUB/install"
+  chmod +x "$STUB/install"
+  IN=y run data set season rounds.1.pairings.0.reported true
+  assert_rc "exit code" 1
+  assert_contains "message" "$OUT" "could not write"
+  assert_eq "file unchanged" "$before" "$(sum "$BOTCTL_DATA_DIR/season.json")"
+  assert_eq "only the four files" "4" "$(count "$BOTCTL_DATA_DIR")"
   assert_eq "service active" "yes" "$(cat "$STUB/active")"
 }
 
