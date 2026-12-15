@@ -31,6 +31,8 @@ botctl data set <file> <path> <value>
 
 `status` prints the active state, uptime, the installed version and the last 5 log lines.
 
+The installed version comes from `<bin>.version`, which `update` writes (the bot has no `--version` flag). `rollback` moves `<bin>.prev.version` back. `status` prints `unknown` when the file is absent.
+
 `logs` wraps `journalctl --user -u olycanlan`. The default is the last 50 lines, `-n N` changes that, and `-f` follows.
 
 ### update
@@ -70,9 +72,9 @@ The data files are keyed by Discord IDs (18-digit snowflakes), and one fact such
 
 ### edit and set
 
-`botctl data edit <file>` opens the file in `$EDITOR` (default `vi`). `botctl data set <file> <path> <value>` changes one field. The path is dotted and a numeric segment is an array index, for example `season rounds.1.pairings.0.reported true`. `set` uses `jq`.
+`botctl data edit <file>` opens the file in `$EDITOR` (default `vi`). `botctl data set <file> <path> <value>` changes one field. The path is dotted. A segment is an array index only when the value at that point is an array; otherwise it is an object key (`players.<id>` and `rounds.1` are keys, `pairings.0` is an index), for example `season rounds.1.pairings.0.reported true`. `set` uses `jq`.
 
-`set` refuses a path that does not already exist, so a typo cannot add a stray field. It keeps the value's JSON type: `true` is a boolean, `3` is a number, anything else is a string. The bot reads numbers as `float64`, so a number stored as a string would panic a handler.
+`set` refuses a path that does not already exist, so a typo cannot add a stray field. The new value takes the type of the existing value: a string stays a string even if it looks numeric (Discord IDs are strings), a number must parse as a finite plain decimal (`nan`, `infinity` and values too large for a float64 are refused), a boolean must be `true` or `false`. When the existing value is `null`, `true`/`false` become booleans, a plain number of up to 15 digits becomes a number, text starting with `{` or `[` is refused, and anything else (including longer digit strings, so Discord IDs stay strings) is stored as a string. A path that holds an object or array is refused. The bot reads numbers as `float64`, so a changed type would panic a handler. Files are written back with 4-space indent and no trailing newline, exactly as the bot writes them.
 
 Both go through one safety wrapper:
 
@@ -95,6 +97,7 @@ Defaults match `deploy/olycanlan.service`. Environment variables override them.
 | `BOTCTL_DATA_DIR` | `~/.local/share/olycanlan/data` |
 | `BOTCTL_BACKUP_DIR` | `~/.local/share/olycanlan/backups` |
 | `BOTCTL_REPO` | `OlyCanLan/scorekeeper` |
+| `BOTCTL_HEALTH_WAIT` | `5` (seconds before `update` checks the service) |
 
 `OlyCanLan/scorekeeper` is the correct repo (confirmed; it matches `origin` and the module in `go.mod`). The README's `gh release download` example still names `NonDairyNeutrino/olycanlan`, which is stale. Correct it as part of the docs change below.
 

@@ -1,0 +1,18 @@
+name: Shell
+
+on:
+  push:
+    branches: [ "trunk" ]
+  pull_request:
+
+jobs:
+  botctl:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Lint
+      run: shellcheck deploy/botctl deploy/botctl_test.sh
+
+    - name: Test
+      run: bash deploy/botctl_test.sh
